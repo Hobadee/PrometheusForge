@@ -18,6 +18,14 @@ class sourcePluginRegistry {
     }
 
 
+    # Clears the singleton, discarding every registered plugin. Built-in plugins register at module load,
+    # so they stay unregistered until registered again or the module is re-imported. Testing/debugging only;
+    # see Reset-ForgeState -PluginRegistries.
+    static [void] Reset() {
+        [sourcePluginRegistry]::Instance = $null
+    }
+
+
     [void] RegisterPlugin([Type] $pluginType) {
         if ($null -eq $pluginType) {
             throw [System.ArgumentNullException]::new('pluginType', 'Plugin type cannot be null.')

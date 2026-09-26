@@ -14,7 +14,7 @@ Variable names MUST adhere to the same REGEX as slugs, otherwise we won't be abl
 (Create a static "slug" class that does the check?)
 
 
-## Asana Task Plugin
+## Asana Task Plugin OAuth
 Later Asana plugin functions *MAY* need OAuth.  Investigate and implement if needed
 
 
@@ -23,25 +23,17 @@ StepTree should store it's metrics, (pass/fail minimum - maybe timing and other?
 
 
 ## Logging Class
-Implemented the terminal-only MVP `Log` singleton and `LogLevel` enum. All `TextOutput` output now passes through the logger and is prefixed with its level. The logger can enable or disable terminal output; file and other sinks remain future work.
+### Current state (MVP, terminal only)
+- `LogLevel` enum uses syslog severities (`Emergency`=0 … `Debug`=7) plus `Trace`=8. `[Log]::Verbose()` is an alias that logs at `Info`.
+- `Log` is a run-scoped singleton (reset via `Reset-ForgeState`) with static helpers per level (`[Log]::Info($msg[, $source])`, etc.) and `[Log]::Write($msg, $level[, $trace[, $source]])`. Every call captures the call stack as the entry's trace.
+- Each call creates a `LogEntry` (via `LogEntryFactory`) holding message, level, source, sequence, timestamp and a hidden trace. Entries are stored in a `LogEntries` collection, which supports filtering (`WhereLevel`, `WhereLevelAtLeast`, `WhereSource`, `Since`/`Until`, sequence ranges, `Search`, `Filter`).
+- Terminal output: `[Log]::Output()` writes entries at or above the `logTerminalLevel` variable (default `Warning`) as colored `[timestamp] [LEVEL] [source] message` lines. `logTerminalLevel` can be set in YAML, via `-Variables`, or with `Invoke-Forge -Verbose` (Info), `-Debug` (Debug) or both (Trace).
+- `TextOutput` writes through the logger at its `level` parameter (default `Info`). Steps log a Warning for each retried attempt, Error on failure, Emergency on abort and Trace on success, with the step slug as source.
+- Reading logs after a run: `Invoke-Forge -OutputLogs` returns them, `Get-ForgeLogs [-Print]` returns or prints the last run's entries, and `Search-ForgeLogs` filters piped entries. `Formats/LogEntry.format.ps1xml` provides the table view.
 
-Reason for being a singleton is that when writing files or other log locations, we want things to remain ordered properly, and only have a single file handle open if required.
-
-The logger should take configuration to be able to output to terminal, file, or other sinks.  (MVP will just be terminal output - we'll handle other outputs later)
-
-Possibly implement sinks as plugins?
-
-Create LogEntry class and store each entry there with timestamp, facility, message, trace, and other metrics, allowing us to replay, filter, or bulk flush logs to a sink later
-
-### Complicating issue:
-How do we set a log location?  We can make the plugin a singleton, but how is
-the config passed to it initally?  Passing via normal plugin config args has
-1 of 2 issues; Either you need to pass an idential config every time (even if
-just via templates) or you have the possibility that you add an earlier step
-before the config is initialized.
-
-Best bet is to probably store config in a variable, but this seems a little odd
-as well.  Think about this some.
+### Remaining work
+- Move output out of `Log` (it currently does too much): terminal output should become an output handler/sink, and file and other sinks should be added. Possibly implement sinks as plugins, each with an `Output()` per entry and a `Flush()` at the end of the run.
+- Configuring sinks: the terminal level is set through the `logTerminalLevel` variable, so run-wide settings can live in variables rather than in step config (avoiding repeated config or steps that run before the logger is configured). Decide whether sink settings such as a log file path should work the same way.
 
 
 ## Forge API permission settings
@@ -66,6 +58,8 @@ better to auto-register everything and you can grab whenever
 
 This adds significant work for the YAML author to ensure no duplicates, but deal
 with it for now.
+
+Decision: Do not implement!
 
 
 ## Template late-binding
@@ -121,10 +115,6 @@ This is still a known gap and should be treated as a reliability issue rather th
 
 I asked it to fix itself, and it did a few changes to copilot-instructions, but
 there may still be issues.  Low priority unless we see this happening more.
-
-
-## Issues with AI `git`
-AI can't find `git` in it's environment.  Figure out what's going on and fix.
 
 
 ## Template Variables

@@ -240,4 +240,23 @@ class TaskPluginInterface {
         throw [System.NotImplementedException]::new("PluginInfo method must be implemented by derived plugin")
     }
 
+
+    static [void] Reset() {
+        <#
+        .SYNOPSIS
+        Optional hook to clear any static/shared state the plugin owns.
+
+        .DESCRIPTION
+        Called by Reset-ForgeState -Plugins for every registered task plugin. The default
+        implementation does nothing. Plugins that keep shared resources (singletons, caches,
+        credentials, etc.) can define their own static Reset() to clear them.
+
+        A hook defined on a shared base class (e.g. AsanaTaskPluginBase) is invoked only once,
+        no matter how many registered plugins inherit it.
+
+        .NOTES
+        Optional. Must be safe to call repeatedly and when no state has been created yet.
+        #>
+    }
+
 }

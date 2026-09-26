@@ -17,6 +17,18 @@ The project is operating as a working MVP for workflow automation and Asana inte
 
 
 # Recent Changes
+- Added opt-in plugin resets to `Reset-ForgeState` (intended for testing/debugging). The default call is unchanged.
+  - `-Plugins` calls a new optional `static [void] Reset()` hook on every registered task and source plugin.
+    The no-op default lives on `TaskPluginInterface` / `sourcePluginInterface`. The function walks each type's
+    hierarchy to the class that declares `Reset()` and calls each declaring class once, so the Asana hook on
+    `AsanaTaskPluginBase` (-> `[AsanaApiClient]::Reset()`) runs once for all Asana plugins. `Reset-ForgeState`
+    never names a specific plugin; this replaces the old commented-out `[AsanaApiClient]::Reset()` line.
+  - `-PluginRegistries` calls new `static Reset()` methods on `taskPluginRegistry` / `sourcePluginRegistry`.
+    Built-in plugins register at module load, so they stay gone until re-registered or the module is re-imported.
+    With both switches, plugin hooks run before the registries are cleared.
+  - Tests: `Tests/Private/Reset-ForgeState.Tests.ps1` (first tests for this function).
+  - `Invoke-Forge` still calls plain `Reset-ForgeState`, so `AsanaApiClient` credentials are **not** cleared
+    between runs in a session. Open question: should `Invoke-Forge` pass `-Plugins`?
 - Converted the remaining `[Log]::Write(msg, "<level>")` calls in `Classes/12-StepTree.ps1` to the
   level-specific helpers (`[Log]::Debug()` / `[Log]::Trace()`). Remaining `[Log]::Write` uses are
   intentional: the `[Log]` helpers themselves, `Log.tests.ps1` (tests `Write` directly), and
@@ -58,12 +70,12 @@ The project is operating as a working MVP for workflow automation and Asana inte
 These are items from TODO.md that we should work on next.
 Read TODO.md for further information on a particular item
 
-1. ~~Full test-suite coverage~~ (done - see Recent Changes)
-3. ~~Robust Overlays~~ (largely done - polymorphic overlaying and section overlays work; see
-   `README.md` for usage and TODO.md's "Step addon overlays" for the remaining insertion-semantics
-   and `type: step`-guard decisions)
+1. Template late-binding/Lazy Loading
 2. Advanced templating coverage beyond the current MVP
-4. Conditional section/step execution
+3. Conditional section/step execution
+4. Functions to get step return data
+5. Start-at-slug option
+6. Section data as Steps
 
 
 # Open Questions

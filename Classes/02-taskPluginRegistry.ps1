@@ -54,6 +54,20 @@ class taskPluginRegistry {
     }
 
 
+    static [void] Reset() {
+        <#
+        .SYNOPSIS
+        Clears the singleton instance, discarding every registered plugin.
+
+        .NOTES
+        Module-load-time state: built-in plugins register themselves when the module loads, so after
+        a Reset() they stay unregistered until they are registered again or the module is re-imported.
+        Intended for testing/debugging only; see Reset-ForgeState -PluginRegistries.
+        #>
+        [taskPluginRegistry]::Instance = $null
+    }
+
+
     [void]RegisterPlugin([Type] $pluginType) {
         <#
         .SYNOPSIS

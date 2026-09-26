@@ -203,5 +203,20 @@
         #>
         throw [System.NotImplementedException]::new('PluginInfo must be implemented by derived source plugins')
     }
+
+
+    static [void] Reset() {
+        <#
+        .SYNOPSIS
+        Optional hook to clear any static/shared state the source plugin owns.
+
+        .DESCRIPTION
+        Called by Reset-ForgeState -Plugins for every registered source plugin. The default
+        implementation does nothing; derived source plugins MAY define their own static Reset().
+
+        .NOTES
+        Optional. Must be safe to call repeatedly and when no state has been created yet.
+        #>
+    }
 }
 
