@@ -139,6 +139,65 @@ Describe 'Step' {
         }
     }
 
+    Context 'Condition' {
+        It 'gets an empty condition when no when is configured' {
+            $step = [Step]::new((New-StepConfig))
+
+            $step.condition | Should -BeOfType ([StepCondition])
+            $step.condition.IsEmpty() | Should -BeTrue
+        }
+
+        It 'stores the raw, unexpanded when expression' {
+            $step = [Step]::new((New-StepConfig @{ when = '"{{ dept }}" -eq "Sales"' }))
+
+            $step.condition.Expression | Should -Be '"{{ dept }}" -eq "Sales"'
+        }
+
+        It 'uses the step name as the condition owner' {
+            $step = [Step]::new((New-StepConfig @{ when = '$true' }))
+
+            $step.condition.Owner | Should -Be 'Test step'
+        }
+
+        It 'falls back to the slug as the condition owner when there is no name' {
+            $config = New-StepConfig @{ when = '$true' }
+            $config.Remove('name')
+
+            [Step]::new($config).condition.Owner | Should -Be 'test-step'
+        }
+
+        It 'reads when from a pscustomobject config' {
+            $config = [pscustomobject](New-StepConfig @{ when = '$false' })
+
+            [Step]::new($config).condition.Expression | Should -Be '$false'
+        }
+
+        It 'throws at construction when when is not a string: <Description>' -ForEach @(
+            @{ Description = 'bool'; When = $true }
+            @{ Description = 'int'; When = 5 }
+            @{ Description = 'hashtable'; When = @{ var = $null } }
+        ) {
+            $config = New-StepConfig @{ when = $When }
+            $exceptionType = [System.ArgumentException]
+
+            { [Step]::new($config) } | Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*Step 'Test step'*"
+        }
+
+        It 'does not evaluate the condition at construction' {
+            # Would throw if evaluated; construction must not touch it.
+            $step = [Step]::new((New-StepConfig @{ when = 'throw "evaluated too early"' }))
+
+            $step.condition.Expression | Should -Be 'throw "evaluated too early"'
+        }
+
+        It 'checks when before binding the plugin' {
+            # Plugin is not registered, so binding would throw a different error; the when error must win.
+            $config = New-StepConfig @{ when = $true; plugin = 'NoSuchPlugin' }
+
+            { [Step]::new($config) } | Should -Throw -ExpectedMessage "*'when' must be a string*"
+        }
+    }
+
     Context 'InitializePlugin' {
         It 'throws when the step has no plugin name' {
             $config = New-StepConfig

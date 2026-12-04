@@ -701,4 +701,91 @@ root:
             [Variables]::GetInstance().HasKey('skippedResult') | Should -BeFalse
         }
     }
+
+    Context 'when conditions' {
+        BeforeAll {
+            function New-WhenWorkflow {
+                # Two steps: 'conditional' carries the given when: line (YAML, verbatim), 'after' always runs.
+                param([string] $Name, [string] $WhenLine, [string] $SectionWhenLine = '')
+                return New-Workflow $Name @"
+name: When
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  $SectionWhenLine
+  items:
+    - type: step
+      name: Conditional
+      slug: conditional
+      plugin: TextOutput
+      result: conditionalResult
+      $WhenLine
+      parameters:
+        message: conditional
+        level: Trace
+    - type: step
+      name: After
+      slug: after
+      plugin: TextOutput
+      result: afterResult
+      parameters:
+        message: after
+        level: Trace
+"@
+            }
+        }
+
+        It 'runs a step whose when is true and skips one whose when is false: dept=<Dept>' -ForEach @(
+            @{ Dept = 'Sales'; Runs = $true }
+            @{ Dept = 'HR'; Runs = $false }
+        ) {
+            $path = New-WhenWorkflow "when-$Dept.yaml" "when: '`"{{ dept }}`" -eq `"Sales`"'"
+
+            Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
+
+            [Variables]::GetInstance().HasKey('conditionalResult') | Should -Be $Runs
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
+        }
+
+        It 'skips a step whose when renders empty' {
+            $path = New-WhenWorkflow 'when-empty.yaml' "when: '{{ flag }}'"
+
+            Invoke-Forge -FilePath $path
+
+            [Variables]::GetInstance().HasKey('conditionalResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
+        }
+
+        It 'stops the run with a fatal error when a when expression is invalid' {
+            $path = New-WhenWorkflow 'when-invalid.yaml' "when: '`"not a bool`"'"
+            $exceptionType = [System.InvalidOperationException]
+
+            { Invoke-Forge -FilePath $path } |
+                Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*Step 'Conditional'*exactly one*"
+
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+        }
+
+        It 'fails at load time, before any step runs, when when is not a string' {
+            # Unquoted YAML 'true' arrives as a [bool], not a string.
+            $path = New-WhenWorkflow 'when-bool.yaml' 'when: true'
+            $exceptionType = [System.ArgumentException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*must be a string*"
+
+            [Variables]::GetInstance().HasKey('conditionalResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+        }
+
+        It 'fails at load time when a section has a when' {
+            $path = New-WhenWorkflow 'when-section.yaml' '' "when: '`$true'"
+            $exceptionType = [System.NotSupportedException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType
+
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+        }
+    }
 }

@@ -17,94 +17,62 @@ before processing begins)
 
 
 ## Step conditionals (`when:`) - GitHub #20
-DESIGN AGREED - ready to implement.  This supersedes the open-ended operator list in #20: rather than
-building our own expression language, `when:` is a PowerShell expression, so every PowerShell operator is available.  Adds a per-node `when:` key that decides at run time whether a
-step or section runs.
+IMPLEMENTED for steps on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
+("Conditional steps (`when:`)") and `Samples/Sample.Conditionals.yaml`.
 
-### Agreed design
-- Any node (step **or** section) may carry a `when:` string.
-- The string is rendered with the existing templater (`[TemplateEngine]::ExpandString($when, [Variables]::GetInstance())`),
-  so users write the same `{{ var }}` syntax they already use everywhere else.  No new template syntax.
-- The rendered string is evaluated as PowerShell:
-  ```powershell
-  $sb = [scriptblock]::Create($rendered)
-  $result = [bool](& $sb)
-  ```
-- Security is explicitly out of scope: the YAML is trusted (plugins can already run arbitrary code), so
-  NO injection hardening, `CheckRestrictedLanguage`, or sandboxing.  Users can foot-gun themselves; that's accepted.
-- No `when:` key = run (current behavior unchanged).
+### MUST DO BEFORE MERGING INTO `develop`: sections (#22)
+Resolve #22 (sections registered in `[Steps]`) and make `when:` work on sections, so a section's `when:` skips its
+whole subtree.  Until then, a non-empty `when:` on a section is deliberately rejected at load time.  Code written to
+fail on a section `when:`, to revert or rework once #22 lands:
+- `Classes/12-StepTree.ps1`, constructor: the `else` branch after `if($config.type -eq "step")` throws
+  `[System.NotSupportedException]` for a non-empty `when:` on any non-step node.  Remove it.
+- `Classes/12-StepTree.ps1`, `checkConditionals()`: only looks up a `[Step]` in `[Steps]` for the node's slug, so
+  sections never get a condition evaluated.  Should just work once sections have a `[Step]`; also drop the
+  "Sections have no [Step]..." line in its `.NOTES`.
+- `Classes/12-StepTree.ps1`, `ApplyPendingOverlay()`: the section (subtree) path copies `name`/`tags`/`children`
+  from the overlay.  Make sure the section's condition is replaced too, wherever it ends up living.
+- `Tests/Private/Classes/StepTree.tests.ps1`, `StepTree construction`: `'rejects a when condition on a section'`
+  asserts the throw; replace it with tests that a section `when:` skips/runs its subtree.  `'allows an empty when on
+  a section'` and `'rejects a non-string when on a section'` should still hold.
+- `Tests/Public/Invoke-Forge.Tests.ps1`, `Invoke-Forge options` / `when conditions`: `'fails at load time when a
+  section has a when'` asserts the throw; replace with an end-to-end section skip test.
+- `README.md`, "Conditional steps (`when:`)": remove the "steps only for now" note.
 
-Example:
-```yaml
-- name: Buy phone
-  slug: buy-phone
-  when: '"{{ department }}" -eq "Sales" -and {{ headcount }} -gt 0'
-  plugin: ...
-```
+### How it works
+- `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; each `[Step]` gets one
+  (`$step.condition`) at construction, so a non-string `when:` fails at load time.
+- `StepTree.checkConditionals()` checks tags first, then `$step.condition.ShouldRun()`.  Both must pass.  A tag-skipped
+  step's `when:` is never evaluated.  Evaluated at `Process()` time, after `ApplyPendingOverlay()`, so it's late-bound
+  and a step overlay's `when:` is honored.
+- `ShouldRun()` expands with `[TemplateEngine]::ExpandString()` and evaluates with `[scriptblock]::Create()`.  YAML is
+  trusted, so there's no injection hardening.
 
-### Where it hooks in
-- Evaluate in `StepTree.checkConditionals()`, alongside tags (both must pass - logical AND; check tags first, it's cheap).
-  Doing it in `StepTree` rather than `Step` means a `when:` on a section skips the whole subtree, same as tags today.
-- `StepTree.Process()` already calls `ApplyPendingOverlay()` before `checkConditionals()`, so an overlay's `when:`
-  is honored, and evaluation is naturally late-bound: results of earlier steps are visible.  (See "Template late-binding" above and #2.)
-- `StepTree` currently only keeps `name`/`slug`/`tags`/`children` from its config.  It needs to store the raw `when`
-  string too, and `ApplyPendingOverlay()` must carry it over for whole-subtree overlays.  For `type: step` (leaf-only)
-  overlays, decide whether the new config's `when:` replaces the node's (probably yes - it's the step's config).
-- Evaluate once per `Process()` call, NOT once per retry attempt.
-- Remove the "NOT MVP - Check conditionals" line from `Step.Process()`'s doc comment once this lands.
-
-### Gotchas to document for users
-- **YAML quoting:** a plain YAML value that starts with `{` is parsed as a flow mapping, so
-  `when: {{ var }} -eq "val"` is invalid YAML.  The whole value must be quoted; single quotes on the outside are
-  easiest because PowerShell string literals inside can then use double quotes.  A block scalar (`when: >-`) also works.
-- **PowerShell quoting:** the templater does plain text substitution, so string values must be quoted inside the
-  expression: `'"{{ var }}" -eq "val"'`.  Numbers can go bare: `'{{ count }} -gt 5'`.  A value that contains a `"`
-  will break the expression (accepted - same foot-gun rules apply).
-- **Booleans:** `FormatResolvedValue` renders `$true` as `True`, which PowerShell reads as a command name and
-  throws on.  Use `'${{ flag }}'` (renders `$True`) or `'"{{ flag }}" -eq "True"'`.
-- **Unresolved variables** render as `""` (current templater behavior).  `"{{ missing }}" -eq ""` is true;
-  a bare `{{ missing }} -gt 5` renders as ` -gt 5` and fails to parse.
-
-### Open points to decide at implementation
-1. **Result coercion.** `[bool](& $sb)` has sharp edges: the string `"False"` is truthy, an empty pipeline is
-   `$false`, and multiple outputs become an array (truthy if >1 element).  Options: (a) accept plain `[bool]` cast
-   as agreed; (b) be strict - require exactly one `[bool]` output and throw otherwise.  Leaning (a) for MVP plus a
-   `[Log]::Warning` when the output wasn't a single `[bool]`.
-2. **Errors.** If `[scriptblock]::Create()` (parse error) or the invocation throws, what happens?  Options:
-   (a) treat as a fatal config error and abort the run; (b) route through the node's `onError`/retry policy like a
-   failed step (sections don't have one today); (c) log a warning and treat as `$false` (skip).  Leaning (a) - a broken
-   `when:` is a YAML bug, and silently skipping hides it.  Remember the known Abort bug (#18).
-3. **Skip reporting.** Today a tag skip logs at `Debug` and returns `$true` with no record anywhere.  For `when:`, log
-   at `Info` with the node name, raw `when`, rendered string, and result, so users can see why something didn't run.
-   Recording a `skipped` status on the node ties into #5 (StepTree Metrics) and #22 / "Section data as Steps" below - decide if that
-   lands now or later.  Skipped nodes should count as success (not failure) for parent tallies, matching tag skips.
-4. **Empty values.** `when: ''` / `when: ~` -> treat as absent (run).  A `when:` that *renders* to empty/whitespace
-   is probably a mistake (e.g. `'{{ flag }}'` with flag unset) - run, skip, or throw?  Leaning throw, per point 2.
-5. **Non-string `when:`.** YAML `when: true` arrives as a `[bool]`, not a string.  Either accept bools as a literal
-   shortcut or require a string.  Leaning accept.
-
-6. **Truthiness of a bare string.** The #20 comment idea `when: "{{ tagName }}"` doesn't work as written: the
-   rendered text `tagName` is *executed* as a command, not treated as a string.  It needs the inner quotes:
-   `when: '"{{ tagName }}"'` (non-empty string is truthy, empty is falsy).  This also means option (b) in point 1
-   (strict `[bool]` only) would break that idiom - another reason to lean (a).
+### Decisions (resolved 2026-12-03)
+1. **Strict result:** the expression must output exactly one `[bool]`; anything else throws.
+2. **Errors are fatal:** parse errors, runtime errors (including `Write-Error`), and non-`[bool]` results throw
+   `[System.InvalidOperationException]` and stop the run.
+3. **Skips log at `Debug`** with the step name and rendered string.  No `skipped` status is recorded yet (#5 / #22).
+   A skipped step counts as success for its parent.
+4. **Empty values:** empty/whitespace before expansion (or no key) runs; non-empty before but empty after expansion
+   skips.
+5. **Non-string `when:` throws** `[System.ArgumentException]` at load time.
+6. **Truthiness of a bare string: still deferred.**  The strict rule means `when: '"{{ tagName }}"'` throws; today
+   that idiom needs `'"{{ tagName }}" -ne ""'`.
 
 ### Follow-ups (not part of the first cut)
 - Tag-aware templating from the #20 comments: let `{{ tagName }}` resolve to the tag name when it isn't a variable,
   and/or expose the run's include/exclude tags so `'"{{ tagName }}" -in {{ includeTags }}'`-style checks work.
   Rendering arrays into a PowerShell expression needs its own design (current templater stringifies values), so keep
   it separate.  Overlaps with #21 (Rethink include tags).
-
-### Tests to add
-- `Tests/Private/Classes/StepTree.Tests.ps1`: absent `when` runs; true/false expressions; templated string, number,
-  and bool values; section `when: false` skips all children; `when` AND tags interplay; overlay replaces `when`;
-  `when` referencing a previous step's result (late binding); parse error / runtime throw behavior per point 2.
-- A sample in `Samples/` and a README section once behavior is settled.
+- Booleans render as `True`/`False`, which forces the `${{ flag }}` workaround, and `${{ flag }}` with `flag` unset
+  renders as a bare `$`, which throws (fatal) rather than skipping.  Bites when checking the result of a step that was
+  itself skipped.  Docs currently steer users to `'"{{ flag }}" -eq "True"'`.  Worth revisiting with templater work.
 
 ## Advanced Templating system
 The project has a working MVP for variable substitution, but the remaining work is the broader runtime surface area that still needs deliberate design and coverage.
 
 Remaining scope:
-- `when` expression templating/evaluation (design agreed - see "Step conditionals (`when:`)" above)
+- ~~`when` expression templating/evaluation~~ (done for steps - see "Step conditionals (`when:`)" above)
 - recursive expansion in nested parameter objects and arrays
 - templating for tags, plugin selection, retry settings, and file-loading scenarios
 - advanced template functions such as conditionals and loops

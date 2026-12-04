@@ -26,6 +26,7 @@ to maintain.
 - Imported configuration sections and templated file paths
 - Extensible task plugin architecture
 - Plugin-requested step insertion and same-name step replacement
+- Conditional steps with `when:` expressions
 - Serial workflow execution with configurable task behavior
 
 ## Requirements
@@ -79,6 +80,50 @@ Current execution behavior:
 - Built-in plugins (core utilities, Asana, and the YAML source) and their parameters are documented in
   Asana) and [SOURCE_PLUGINS.md](SOURCE_PLUGINS.md) (document loaders such as `yamlSource`).
 
+
+## Conditional steps (`when:`)
+
+A step can carry a `when:` expression that decides, at run time, whether it runs.  The expression is expanded with
+the same `{{ variable }}` templating used everywhere else, then evaluated as PowerShell.  It must output exactly one
+`[bool]`: `$true` runs the step and `$false` skips it.
+
+```yaml
+- type: step
+  name: Buy phone
+  slug: buy-phone
+  when: '"{{ department }}" -eq "Sales" -and {{ headcount }} -gt 0'
+  plugin: TextOutput
+  parameters:
+    message: Buying a phone for {{ fullName }}
+```
+
+See [Samples/Sample.Conditionals.yaml](Samples/Sample.Conditionals.yaml) for a runnable example.
+
+How it behaves:
+
+- No `when:` (or an empty one) means the step runs.
+- Tags are checked first.  A step skipped by tags never evaluates its `when:`.
+- `when:` is evaluated when the step is reached, so it can use results from earlier steps, e.g.
+  `when: '"{{ previousResult.success }}" -eq "True"'`.
+- If the expression is not empty but expands to an empty string (e.g. `when: '{{ flag }}'` with `flag` unset), the step
+  is skipped.
+- Skipped steps are logged at `Debug` and count as a success for their section.
+- These stop the whole run with an error, since they mean the YAML is wrong: a `when:` that isn't a string (caught when
+  the file loads), a parse error, an error thrown while evaluating, or a result that isn't exactly one `[bool]`.
+- `when:` is supported on steps only for now.  A non-empty `when:` on a section fails when the file loads.
+
+Writing expressions:
+
+- **Quote the whole value in YAML.**  A value starting with `{` is a YAML mapping, so `when: {{ x }} -eq 1` is invalid.
+  Single quotes on the outside are easiest: `when: '"{{ x }}" -eq "y"'`.
+- **Quote string values inside the expression.**  Templating is plain text substitution, so `"{{ dept }}" -eq "Sales"`
+  needs the inner double quotes.  Numbers can go bare: `'{{ count }} -gt 5'`.
+- **Booleans render as `True`/`False`**, which PowerShell reads as a command.  Use `'${{ flag }}'` (renders as
+  `$True`) when the variable is always set.  If it might be missing (an optional flag, or the result of a step that
+  may have been skipped), use `'"{{ flag }}" -eq "True"'` instead: a missing `${{ flag }}` renders as a bare `$`,
+  which stops the run with an error.
+- **Missing variables render as an empty string**, so `'"{{ missing }}" -eq ""'` is `$true`.
+- The YAML is trusted: the expression is ordinary PowerShell and can run any code, just like a plugin.
 
 ## Insert vs. Overlay
 
@@ -219,5 +264,6 @@ isn't a 100% guarantee.
 ## Roadmap
 
 - Expand test coverage across the full workflow surface
-- Add advanced templating, including conditional expressions and recursive nested expansion
+- Conditional sections (`when:` on sections; steps are supported today)
+- Add advanced templating, including recursive nested expansion
 - Improve step addon overlay insertion semantics and lazy loading

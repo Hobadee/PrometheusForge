@@ -14,6 +14,7 @@ class Step{
     [taskPluginInterface] $plugin = $null
     [object] $config = $null
     [object] $result = $null
+    [StepCondition] $condition = $null
 
 
     Step([object]$config) {
@@ -24,7 +25,7 @@ class Step{
         
         # TODO: This regex validation is duplicated in StepTree - dedup, along with the name validation above, at some later time.
         if (-not ($config.slug -and $config.slug -is [string] -and $config.slug -match '^[a-zA-Z0-9_-]+$')) {
-            [Log]::Debug("[Step]::new() Failed attempt to create a Step with an invalid slug: $($config.slug)")
+            [Log]::Debug("Failed attempt to create a Step with an invalid slug: $($config.slug)", "[Step]::new()")
             throw [System.ArgumentException]::new("Every step must contain a slug matching '^[a-zA-Z0-9_-]+`$'")
         }
 
@@ -34,20 +35,25 @@ class Step{
         $this.slug = $config.slug
         $this.config = $config
 
+        # Build the step's `when:` condition now, so a non-string `when:` fails at load time rather than mid-run.
+        # The condition itself is evaluated later, at run time.  (See [StepCondition])
+        $conditionOwner = if ([string]::IsNullOrEmpty($this.name)) { $this.slug } else { $this.name }
+        $this.condition = [StepCondition]::new($config.when, $conditionOwner)
+
         # Note: DO NOT check for plugin name here - that may be deferred until
         # execution time.  We will check for plugin name and parameters in
         # InitializePlugin().
 
         # We don't actually *REQUIRE* parameters - plugins *MAY* have no parameters.  (Although it is probably rare.)  So we will just warn if they are missing, but not throw an exception.
         if (-not ($this.config.parameters -and $this.config.parameters -is [object])){
-            [Log]::Debug("[Step]::new() Step $($this.config.name) does not include plugin parameters.  This may be valid if the plugin does not require parameters, but it is unusual.")
+            [Log]::Debug("Step $($this.config.name) does not include plugin parameters.  This may be valid if the plugin does not require parameters, but it is unusual.", "[Step]::new()")
         }
 
         if($true -ne $this.config.defer_binding){
             $this.InitializePlugin()
         }
         else {
-            [Log]::Debug("Step $($this.name) is configured for late binding. Plugin will be resolved at execution time.")
+            [Log]::Debug("Step $($this.name) is configured for late binding. Plugin will be resolved at execution time.", "[Step]::new()")
         }
     }
 
@@ -135,7 +141,7 @@ class Step{
         Invokes plugin.RunTask() until success or retry exhaustion.
 
         Execution flow:
-        1. NOT MVP - Check conditionals - if any are false, skip execution and return $true.
+        1. Check conditionals - if any are false, skip execution and return $true.
         2. Initialize defaults: retries=3, delay=1, onError="fail".
         3. Override retries/delay from config.retry when values are ints.
         4. Attempt RunTask(), capturing thrown exceptions as failed results.
@@ -165,7 +171,7 @@ class Step{
 
         # Check if we need to initialize the plugin for late binding
         if($null -eq $this.plugin) {
-            [Log]::Debug("[Step]::Process() - $($this.name) is configured for late binding. Initializing plugin now.")
+            [Log]::Debug("Step $($this.name) is configured for late binding. Initializing plugin now.", "[Step]::Process()")
             $this.InitializePlugin()
         }
 
@@ -204,7 +210,7 @@ class Step{
             # If we did not succeed or run out of retries, sleep before the
             # next attempt
             if(-not ($res.success -or $i -ge $retries)){
-                [Log]::Warning("Attempt $($i + 1) of $retries failed; retrying in $delay second(s)")
+                [Log]::Warning("Attempt $($i + 1) of $retries failed; retrying in $delay second(s)", "[Step]::Process()")
                 Start-Sleep -Seconds $delay
             }
 
@@ -224,11 +230,11 @@ class Step{
             }
             if ($onError -eq "fail"){
                 # Don't throw an exception; just allow the failure to be recorded and continue
-                [Log]::Error("Failed after $i attempt(s): $($res.error)")
+                [Log]::Error("Failed after $i attempt(s): $($res.error)", "[Step]::Process()")
             }
         }
         else {
-            [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).")
+            [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).", "[Step]::Process()")
         }
 
         # Check if we need to register the result

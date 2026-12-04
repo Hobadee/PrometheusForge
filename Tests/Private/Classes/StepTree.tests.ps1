@@ -133,6 +133,73 @@ Describe 'StepTree checkConditionals' {
         [Variables]::GetInstance().Set('tagsPrecedence', 'exclude')
         $tree.checkConditionals() | Should -BeFalse
     }
+
+    Context 'when conditions' {
+        BeforeAll {
+            [taskPluginRegistry]::GetInstance().RegisterPlugin([TextOutput])
+
+            function New-WhenStep {
+                param([object] $When, [string[]] $Tags = @())
+                return @{
+                    type       = 'step'
+                    name       = 'Conditional'
+                    slug       = 'conditional'
+                    plugin     = 'TextOutput'
+                    tags       = $Tags
+                    when       = $When
+                    parameters = @{ message = 'hi'; level = 'Trace' }
+                }
+            }
+        }
+
+        It 'runs a step with no when' {
+            [StepTree]::new((New-WhenStep $null)).checkConditionals() | Should -BeTrue
+        }
+
+        It 'runs a step whose when is true' {
+            [StepTree]::new((New-WhenStep '$true')).checkConditionals() | Should -BeTrue
+        }
+
+        It 'skips a step whose when is false' {
+            [StepTree]::new((New-WhenStep '$false')).checkConditionals() | Should -BeFalse
+        }
+
+        It 'skips a step whose when renders empty' {
+            [StepTree]::new((New-WhenStep '{{ flag }}')).checkConditionals() | Should -BeFalse
+        }
+
+        It 'expands the when expression from the Variables singleton at check time' {
+            $tree = [StepTree]::new((New-WhenStep '"{{ dept }}" -eq "Sales"'))
+
+            [Variables]::GetInstance().Set('dept', 'HR')
+            $tree.checkConditionals() | Should -BeFalse
+
+            [Variables]::GetInstance().Set('dept', 'Sales')
+            $tree.checkConditionals() | Should -BeTrue
+        }
+
+        It 'skips on tags without evaluating when' {
+            # The when would throw if evaluated.
+            $tree = [StepTree]::new((New-WhenStep 'throw "should not be evaluated"' @('exclude')))
+            [Variables]::GetInstance().AddExcludeTag('exclude')
+
+            $tree.checkConditionals() | Should -BeFalse
+        }
+
+        It 'skips when tags pass but when is false' {
+            $tree = [StepTree]::new((New-WhenStep '$false' @('include')))
+            [Variables]::GetInstance().AddIncludeTag('include')
+
+            $tree.checkConditionals() | Should -BeFalse
+        }
+
+        It 'throws when the when expression is invalid' {
+            $tree = [StepTree]::new((New-WhenStep '"not a bool"'))
+            $exceptionType = [System.InvalidOperationException]
+
+            { $tree.checkConditionals() } | Should -Throw -ExceptionType $exceptionType
+        }
+    }
 }
 
 Describe 'StepTree construction' {
@@ -203,6 +270,28 @@ Describe 'StepTree construction' {
 
     It 'has no children when items are not configured' {
         [StepTree]::new(@{ type = 'section'; name = 'Root'; slug = 'root' }).Count() | Should -Be 0
+    }
+
+    It 'rejects a when condition on a section' {
+        $exceptionType = [System.NotSupportedException]
+
+        { [StepTree]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = '$true' }) } |
+            Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*'Root'*only supported on steps*"
+    }
+
+    It 'allows an empty when on a section: <Description>' -ForEach @(
+        @{ Description = 'null'; When = $null }
+        @{ Description = 'empty'; When = '' }
+        @{ Description = 'whitespace'; When = '  ' }
+    ) {
+        { [StepTree]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = $When }) } | Should -Not -Throw
+    }
+
+    It 'rejects a non-string when on a section' {
+        $exceptionType = [System.ArgumentException]
+
+        { [StepTree]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = $true }) } |
+            Should -Throw -ExceptionType $exceptionType
     }
 }
 
@@ -364,6 +453,56 @@ Describe 'StepTree Process' {
         [Variables]::GetInstance().Get('outerResult').success | Should -BeTrue
     }
 
+    It 'skips a step whose when is false, without failing, and still runs its siblings' {
+        $skipped = New-OutputStep 'skipped' 'skippedResult'
+        $skipped.when = '$false'
+        $tree = [StepTree]::new(@{
+            type  = 'section'
+            name  = 'Root'
+            slug  = 'root'
+            items = @($skipped, (New-OutputStep 'after' 'afterResult'))
+        })
+
+        $tree.Process() | Should -BeTrue
+
+        [Variables]::GetInstance().HasKey('skippedResult') | Should -BeFalse
+        [Steps]::GetInstance().Get('skipped').IsProcessed() | Should -BeFalse
+        [Variables]::GetInstance().Get('afterResult').success | Should -BeTrue
+    }
+
+    It 'evaluates when after earlier steps have run (late binding): <Description>' -ForEach @(
+        @{ Description = 'runs on an earlier success'; When = '${{ firstResult.success }}'; Runs = $true }
+        @{ Description = 'skips on an earlier success'; When = '-not ${{ firstResult.success }}'; Runs = $false }
+    ) {
+        $second = New-OutputStep 'second' 'secondResult'
+        $second.when = $When
+        $tree = [StepTree]::new(@{
+            type  = 'section'
+            name  = 'Root'
+            slug  = 'root'
+            items = @((New-OutputStep 'first' 'firstResult'), $second)
+        })
+
+        $tree.Process() | Should -BeTrue
+
+        [Variables]::GetInstance().HasKey('secondResult') | Should -Be $Runs
+    }
+
+    It 'stops the run when a when expression is invalid' {
+        $broken = New-OutputStep 'broken' 'brokenResult'
+        $broken.when = '"not a bool"'
+        $tree = [StepTree]::new(@{
+            type  = 'section'
+            name  = 'Root'
+            slug  = 'root'
+            items = @($broken, (New-OutputStep 'after' 'afterResult'))
+        })
+        $exceptionType = [System.InvalidOperationException]
+
+        { $tree.Process() } | Should -Throw -ExceptionType $exceptionType
+        [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+    }
+
     It 'reports failure when the node''s own step fails' {
         $tree = [StepTree]::new((New-FailingStep 'broken' 'brokenResult'))
 
@@ -454,6 +593,17 @@ Describe 'StepTree Process' {
             [PendingOverlays]::GetInstance().HasOverlay('target') | Should -BeFalse
             [Variables]::GetInstance().HasKey('targetResult') | Should -BeFalse
             [Variables]::GetInstance().Get('replacedResult').success | Should -BeTrue
+        }
+
+        It 'uses the when condition from a [Step]-shaped overlay' {
+            $replacement = New-OutputStep 'target' 'replacedResult'
+            $replacement.when = '$false'
+            $script:api.Configuration.RequestOverlay('target', $replacement)
+
+            $script:tree.Process() | Should -BeTrue
+
+            [Variables]::GetInstance().HasKey('targetResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('replacedResult') | Should -BeFalse
         }
 
         It 'applies a [StepTree]-shaped overlay, replacing the target subtree' {

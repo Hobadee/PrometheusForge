@@ -71,8 +71,17 @@ class StepTree : System.Collections.IEnumerable{
         if($config.type -eq "step"){
             $steps.Add([Step]::new($config))
         }
-
-        # Do nothing for Sections
+        else {
+            # `when:` conditions live on [Step], and non-step nodes don't get one, so a section's `when:` would be
+            # silently ignored.  Reject it instead, until sections are registered as Steps (GitHub #22).
+            # An empty `when:` is an unfilled field and is allowed, same as on a step.  (See [StepCondition])
+            $conditionOwner = if ([string]::IsNullOrEmpty($this.name)) { $this.slug } else { $this.name }
+            if (-not [StepCondition]::new($config.when, $conditionOwner).IsEmpty()) {
+                throw [System.NotSupportedException]::new(
+                    "'$conditionOwner' has a 'when' condition, but 'when' is only supported on steps for now (type '$($config.type)' given)."
+                )
+            }
+        }
 
         # Initialize children list before handling imports or regular items
         $this.children = [System.Collections.Generic.List[StepTree]]::new()
@@ -213,15 +222,20 @@ class StepTree : System.Collections.IEnumerable{
         Checks if the step should be executed based on its conditionals.
 
         .DESCRIPTION
-        Compares this node's tags against the run's configured IncludeTags/ExcludeTags:
+        First compares this node's tags against the run's configured IncludeTags/ExcludeTags:
         - Matches neither: run
         - Matches exclude only: skip
         - Matches include only: run
         - Matches both: fall back to the 'tagsPrecedence' variable ('include' runs, 'exclude' skips,
           unset/anything else defaults to running)
 
+        If the tags allow the node to run, and the node has a registered [Step], the step's `when:` condition
+        ([StepCondition]) is then evaluated.  Both must pass.  The condition is only evaluated when the tags pass, so
+        a tag-skipped step's `when:` is never run.  An invalid `when:` throws (fatal) rather than skipping.
+
         .NOTES
         Checking conditionals in StepTree vs. Step allows for skipping entire sections of the tree.
+        Sections have no [Step], so they have no `when:` condition yet (rejected at construction; see GitHub #22).
 
         .OUTPUTS
         [bool] True if all conditionals are met, false otherwise
@@ -247,6 +261,14 @@ class StepTree : System.Collections.IEnumerable{
             $rtn = $precedence -ne 'exclude'
         }
 
+        # If the tags allow the step to run, check the step's `when:` condition if it has one
+        if ($rtn) {
+            $step = [Steps]::GetInstance().Get($this.slug)
+            if ($null -ne $step -and $null -ne $step.condition) {
+                $rtn = $step.condition.ShouldRun()
+            }
+        }
+
         return $rtn
     }
     
@@ -268,7 +290,7 @@ class StepTree : System.Collections.IEnumerable{
 
         # Check if we even need to run this step, given our conditionals
         if (-not $this.checkConditionals()) {
-            [Log]::Debug("[StepTree]::Process() - $($this.name) conditionals not met. Skipping execution.")
+            [Log]::Debug("$($this.name) conditionals not met. Skipping execution.", "[StepTree]::Process()")
 
             # Returning early will skip processing childres as well; this is what we want.
             return $true
