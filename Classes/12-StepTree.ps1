@@ -233,7 +233,7 @@ class StepTree : System.Collections.IEnumerable{
         $matchesInclude = $includeTags.Count() -gt 0 -and $this.tags.HasTags($includeTags.GetTags())
         $matchesExclude = $excludeTags.Count() -gt 0 -and $this.tags.HasTags($excludeTags.GetTags())
 
-        [Log]::Trace("[StepTree]::checkConditionals() - $($this.name) matchesInclude=$matchesInclude matchesExclude=$matchesExclude")
+        [Log]::Trace("$($this.name) matchesInclude=$matchesInclude matchesExclude=$matchesExclude", "[StepTree]::checkConditionals()")
 
         # Run by default if no conditionals trigger
         $rtn = $true
