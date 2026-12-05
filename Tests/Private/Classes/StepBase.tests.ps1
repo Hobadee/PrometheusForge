@@ -160,4 +160,104 @@ Describe 'StepBase checkConditionals' {
         [Variables]::GetInstance().Set('tagsPrecedence', 'exclude')
         $item.checkConditionals() | Should -BeFalse
     }
+
+    Context 'when conditions' {
+        BeforeAll {
+            function New-WhenItem {
+                param([object] $When, [string[]] $Tags = @())
+                return @{
+                    type = 'section'
+                    name = 'Conditional'
+                    slug = 'conditional'
+                    tags = $Tags
+                    when = $When
+                }
+            }
+        }
+
+        It 'runs an item with no when' {
+            [StepBase]::new((New-WhenItem $null)).checkConditionals() | Should -BeTrue
+        }
+
+        It 'runs an item whose when is true' {
+            [StepBase]::new((New-WhenItem '$true')).checkConditionals() | Should -BeTrue
+        }
+
+        It 'skips an item whose when is false' {
+            [StepBase]::new((New-WhenItem '$false')).checkConditionals() | Should -BeFalse
+        }
+
+        It 'skips an item whose when renders empty' {
+            [StepBase]::new((New-WhenItem '{{ flag }}')).checkConditionals() | Should -BeFalse
+        }
+
+        It 'expands the when expression from the Variables singleton at check time' {
+            $item = [StepBase]::new((New-WhenItem '"{{ dept }}" -eq "Sales"'))
+
+            [Variables]::GetInstance().Set('dept', 'HR')
+            $item.checkConditionals() | Should -BeFalse
+
+            [Variables]::GetInstance().Set('dept', 'Sales')
+            $item.checkConditionals() | Should -BeTrue
+        }
+
+        It 'skips on tags without evaluating when' {
+            # The when would throw if evaluated.
+            $item = [StepBase]::new((New-WhenItem 'throw "should not be evaluated"' @('exclude')))
+            [Variables]::GetInstance().AddExcludeTag('exclude')
+
+            $item.checkConditionals() | Should -BeFalse
+        }
+
+        It 'skips when tags pass but when is false' {
+            $item = [StepBase]::new((New-WhenItem '$false' @('include')))
+            [Variables]::GetInstance().AddIncludeTag('include')
+
+            $item.checkConditionals() | Should -BeFalse
+        }
+
+        It 'throws when the when expression is invalid' {
+            $item = [StepBase]::new((New-WhenItem '"not a bool"'))
+            $exceptionType = [System.InvalidOperationException]
+
+            { $item.checkConditionals() } | Should -Throw -ExceptionType $exceptionType
+        }
+    }
+}
+
+Describe 'StepBase condition' {
+    BeforeEach {
+        [Variables]::Reset()
+    }
+
+    It 'gets an empty condition when no when is configured' {
+        $item = [StepBase]::new(@{ type = 'section'; name = 'Root'; slug = 'root' })
+
+        $item.condition | Should -BeOfType ([StepCondition])
+        $item.condition.IsEmpty() | Should -BeTrue
+    }
+
+    It 'stores the raw, unexpanded when expression' {
+        $item = [StepBase]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = '"{{ dept }}" -eq "Sales"' })
+
+        $item.condition.Expression | Should -Be '"{{ dept }}" -eq "Sales"'
+    }
+
+    It 'uses the name as the condition owner, falling back to the slug' {
+        [StepBase]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = '$true' }).condition.Owner | Should -Be 'Root'
+        [StepBase]::new(@{ type = 'section'; slug = 'root'; when = '$true' }).condition.Owner | Should -Be 'root'
+    }
+
+    It 'throws at construction when when is not a string' {
+        $exceptionType = [System.ArgumentException]
+
+        { [StepBase]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = $true }) } |
+            Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*'Root'*"
+    }
+
+    It 'does not evaluate the condition at construction' {
+        # Would throw if evaluated; construction must not touch it.
+        { [StepBase]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = 'throw "evaluated too early"' }) } |
+            Should -Not -Throw
+    }
 }

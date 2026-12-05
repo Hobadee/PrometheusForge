@@ -23,6 +23,7 @@ class StepBase {
     [object] $config = $null
     [object] $result = $null
     [tags] $tags = $null
+    [StepCondition] $condition = $null
 
 
     StepBase([object]$config) {
@@ -45,6 +46,10 @@ class StepBase {
         if ($null -ne $config.tags) {
             $this.tags.AddTags($config.tags)
         }
+
+        # Build the `when:` condition now, so a non-string `when:` fails at load time rather than mid-run.
+        # The condition itself is evaluated later, at run time, by checkConditionals().  (See [StepCondition])
+        $this.condition = [StepCondition]::new($config.when, $this.slug)
     }
 
 
@@ -139,9 +144,13 @@ class StepBase {
         - Matches both: fall back to the 'tagsPrecedence' variable ('include' runs, 'exclude' skips,
           unset/anything else defaults to running)
 
+        If the tags allow the item to run, its `when:` condition ([StepCondition]) is then evaluated.
+        Both must pass.  The condition is only evaluated when the tags pass, so a tag-skipped item's
+        `when:` is never run.  An invalid `when:` throws (fatal) rather than skipping.
+
         .NOTES
         [StepsTree] calls this before processing a node, so a section that fails its conditionals
-        skips its whole subtree.
+        (tags or `when:`) skips its whole subtree.
 
         .OUTPUTS
         [bool] True if all conditionals are met, false otherwise
@@ -165,6 +174,11 @@ class StepBase {
         if ($matchesInclude -and $matchesExclude) {
             $precedence = $variables.Get('tagsPrecedence')
             $rtn = $precedence -ne 'exclude'
+        }
+
+        # If the tags allow the item to run, check its `when:` condition
+        if ($rtn -and $null -ne $this.condition) {
+            $rtn = $this.condition.ShouldRun()
         }
 
         return $rtn

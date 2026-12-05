@@ -1,9 +1,10 @@
 ﻿# Project Status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 # What we last did
-#22 - Sections registered in `[Steps]` (branch `feature/22-Sections-registered-in-Steps`, implemented, awaiting review). New `StepBase` -> `StepItem` (was `Step`) / `StepSection`, built by `StepFactory`; `StepTree` renamed `StepsTree` and now holds structure only. Tags and conditionals live on `StepBase`. Follow-ups: #28 (skipped nodes not marked processed), #29 (keep-vs-replace tags on step overlays).
+#22 merged into `develop` (`StepBase` -> `StepItem` / `StepSection`, `StepsTree` holds structure only). Follow-ups: #28 (skipped nodes not marked processed), #29 (keep-vs-replace tags on step overlays).
+#20 - `when:` conditionals (branch `feature/20-Step-Conditionals`): `develop` merged in; `when:` now lives on `StepBase`, so it works on sections too (a false section `when:` skips its subtree). Awaiting review.
 
 
 # Next Steps
@@ -11,7 +12,7 @@ These are items that we should work on next.
 GitHub issues contain further information on a particular item (https://github.com/Hobadee/PrometheusForge/issues)
 
 1. Advanced templating coverage beyond the current MVP
-2. #20 - Conditional section/step execution
+2. #20 - Review and merge `when:` conditionals into `develop`
 3. #2 - Lazy-Load everything by default
 4. #21 - Better tag handling
 

@@ -16,11 +16,45 @@ and not allowing any instances of early-binding.  Investigate.
 before processing begins)
 
 
+## Step conditionals (`when:`) - GitHub #20
+IMPLEMENTED for steps and sections on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
+("Conditional steps (`when:`)") and `Samples/Sample.Conditionals.yaml`.
+
+### How it works
+- `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; every `[StepBase]` (step or
+  section) gets one (`$item.condition`) at construction, so a non-string `when:` fails at load time.
+- `StepBase.checkConditionals()` checks tags first, then `$this.condition.ShouldRun()`.  Both must pass.  A tag-skipped
+  item's `when:` is never evaluated.  `[StepsTree]` calls it at `Process()` time, after `ApplyPendingOverlay()`, so it's
+  late-bound and an overlay's `when:` (step or section) is honored.  A section that fails skips its whole subtree.
+- `ShouldRun()` expands with `[TemplateEngine]::ExpandString()` and evaluates with `[scriptblock]::Create()`.  YAML is
+  trusted, so there's no injection hardening.
+
+### Decisions (resolved 2026-12-03)
+1. **Strict result:** the expression must output exactly one `[bool]`; anything else throws.
+2. **Errors are fatal:** parse errors, runtime errors (including `Write-Error`), and non-`[bool]` results throw
+   `[System.InvalidOperationException]` and stop the run.
+3. **Skips log at `Debug`** with the step name and rendered string.  No `skipped` status is recorded yet (#5 / #22).
+   A skipped step counts as success for its parent.
+4. **Empty values:** empty/whitespace before expansion (or no key) runs; non-empty before but empty after expansion
+   skips.
+5. **Non-string `when:` throws** `[System.ArgumentException]` at load time.
+6. **Truthiness of a bare string: still deferred.**  The strict rule means `when: '"{{ tagName }}"'` throws; today
+   that idiom needs `'"{{ tagName }}" -ne ""'`.
+
+### Follow-ups (not part of the first cut)
+- Tag-aware templating from the #20 comments: let `{{ tagName }}` resolve to the tag name when it isn't a variable,
+  and/or expose the run's include/exclude tags so `'"{{ tagName }}" -in {{ includeTags }}'`-style checks work.
+  Rendering arrays into a PowerShell expression needs its own design (current templater stringifies values), so keep
+  it separate.  Overlaps with #21 (Rethink include tags).
+- Booleans render as `True`/`False`, which forces the `${{ flag }}` workaround, and `${{ flag }}` with `flag` unset
+  renders as a bare `$`, which throws (fatal) rather than skipping.  Bites when checking the result of a step that was
+  itself skipped.  Docs currently steer users to `'"{{ flag }}" -eq "True"'`.  Worth revisiting with templater work.
+
 ## Advanced Templating system
 The project has a working MVP for variable substitution, but the remaining work is the broader runtime surface area that still needs deliberate design and coverage.
 
 Remaining scope:
-- `when` expression templating/evaluation
+- ~~`when` expression templating/evaluation~~ (done for steps - see "Step conditionals (`when:`)" above)
 - recursive expansion in nested parameter objects and arrays
 - templating for tags, plugin selection, retry settings, and file-loading scenarios
 - advanced template functions such as conditionals and loops

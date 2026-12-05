@@ -109,7 +109,8 @@ class StepItem : StepBase {
         Invokes plugin.RunTask() until success or retry exhaustion.
 
         Execution flow:
-        1. NOT MVP - Check conditionals - if any are false, skip execution and return $true.
+        1. Conditionals (tags and `when:`) are checked by [StepsTree] via checkConditionals() before
+           Process() is called, so a skipped step never gets here.
         2. Initialize defaults: retries=3, delay=1, onError="fail".
         3. Override retries/delay from config.retry when values are ints.
         4. Attempt RunTask(), capturing thrown exceptions as failed results.
@@ -178,7 +179,7 @@ class StepItem : StepBase {
             # If we did not succeed or run out of retries, sleep before the
             # next attempt
             if(-not ($res.success -or $i -ge $retries)){
-                [Log]::Warning("Attempt $($i + 1) of $retries failed; retrying in $delay second(s)")
+                [Log]::Warning("Attempt $($i + 1) of $retries failed; retrying in $delay second(s)", "[StepItem]::Process()")
                 Start-Sleep -Seconds $delay
             }
 
@@ -198,11 +199,11 @@ class StepItem : StepBase {
             }
             if ($onError -eq "fail"){
                 # Don't throw an exception; just allow the failure to be recorded and continue
-                [Log]::Error("Failed after $i attempt(s): $($res.error)")
+                [Log]::Error("Failed after $i attempt(s): $($res.error)", "[StepItem]::Process()")
             }
         }
         else {
-            [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).")
+            [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).", "[StepItem]::Process()")
         }
 
         # Store the result (and register it as a variable if config.result is set)
