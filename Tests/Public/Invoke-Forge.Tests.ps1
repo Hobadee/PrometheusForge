@@ -659,6 +659,36 @@ variables:
             [Variables]::GetInstance().Get('onlyInWorkflow') | Should -Be 'kept'
         }
 
+        It 'rejects a duplicated section slug at load, before any step runs' {
+            $path = New-Workflow 'duplicate-section.yaml' @'
+name: Duplicate section
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  items:
+    - type: step
+      name: First step
+      slug: first-step
+      plugin: TextOutput
+      result: firstResult
+      parameters:
+        message: first
+        level: Trace
+    - type: section
+      name: Group
+      slug: group
+    - type: section
+      name: Group again
+      slug: group
+'@
+            $exceptionType = [System.ArgumentException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType
+            [Variables]::GetInstance().HasKey('firstResult') | Should -BeFalse
+        }
+
         It 'resets state left over from a previous run' {
             [Variables]::GetInstance().Set('leftover', 'from previous run')
 

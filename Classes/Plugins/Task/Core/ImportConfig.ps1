@@ -5,11 +5,12 @@ class ImportConfig : TaskPluginInterface {
 
     .DESCRIPTION
     Uses [sourcePluginFactory] to load a config document from a URI (same source plugin family used
-    by StepTree's built-in "type: import" handling), applies any top-level 'variables' from the loaded
+    by StepsTree's built-in "type: import" handling), applies any top-level 'variables' from the loaded
     document via $this.Api.Variables, then queues the loaded 'root' (or the whole document, if no
     'root' key) for insertion as a child of the current step via $this.Api.Configuration.Insert().
+    A bare list is inserted item by item, so each entry becomes its own child.
 
-    Unlike the built-in "type: import" StepTree handling (which happens at tree-construction time),
+    Unlike the built-in "type: import" StepsTree handling (which happens at tree-construction time),
     this plugin runs at execution time like any other task - so it can be conditional, retried, or
     templated the same way as any other step.
 
@@ -78,32 +79,17 @@ class ImportConfig : TaskPluginInterface {
 
         $resolvedConfig = if ($null -ne $loadedConfig.root) { $loadedConfig.root } else { $loadedConfig }
 
-        # A bare list of items and a bare "step" both need wrapping in a synthetic section,
-        # matching the same normalization SourceFactory/ItemFactory apply for imports.
-        if ($resolvedConfig -is [System.Collections.IEnumerable] -and -not ($resolvedConfig -is [string]) -and -not ($resolvedConfig -is [System.Collections.IDictionary])) {
-            $resolvedConfig = [pscustomobject]@{
-                name = 'Imported section'
-                slug = 'imported-section'
-                type = 'section'
-                items = @($resolvedConfig)
-            }
+        # A bare list of items is inserted one config per item; a single step or section is
+        # inserted as-is. No synthetic wrapper section: every inserted config keeps its own slug.
+        # `foreach` enumerates lists but treats dictionaries and strings as a single item.
+        foreach ($configToInsert in $resolvedConfig) {
+            $this.Api.Configuration.Insert($configToInsert)
         }
-
-        if ($resolvedConfig.type -eq 'step') {
-            $resolvedConfig = [pscustomobject]@{
-                name = if ($null -ne $resolvedConfig.name -and $resolvedConfig.name -is [string]) { $resolvedConfig.name } else { 'Imported section' }
-                slug = if ($null -ne $resolvedConfig.slug -and $resolvedConfig.slug -is [string]) { $resolvedConfig.slug } else { 'imported-section' }
-                type = 'section'
-                items = @($resolvedConfig)
-            }
-        }
-
-        $this.Api.Configuration.Insert($resolvedConfig)
 
         return @{
             uri = $uri
             sourcePlugin = $sourcePluginName
-            insertedName = $resolvedConfig.name
+            insertedSlugs = @($resolvedConfig | ForEach-Object { $_.slug })
         }
     }
 }
