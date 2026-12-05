@@ -1,114 +1,86 @@
-class StepTree : System.Collections.IEnumerable{
-
+class StepsTree : System.Collections.IEnumerable{
+    
     <#
     .SYNOPSIS
-    Represents a tree structure of steps.
-    
+    Represents the tree structure of a run: which steps and sections exist, and in what order.
+
     .DESCRIPTION
-    The StepTree class is designed to represent a hierarchical structure of
-    steps, where each node can have multiple child nodes. It implements the
-    IEnumerable interface, allowing for easy iteration over its children.
-    
-    When a StepTree node is processed, it will invoke the Process() method of
-    the corresponding Step object and all child StepTree nodes in a depth-first
-    manner.
+    Each StepsTree node holds only structure - its slug and its child nodes. Everything else about
+    the node (name, config, tags, conditionals, result) lives on the [StepBase] registered under
+    the same slug in the [Steps] registry: a [StepItem] for a step, a [StepSection] for a section.
+    Use GetItem() to reach it.
 
-    There are no separate classes for leaf nodes and internal nodes; both are
-    represented by the StepTree class. The distinction is made based on whether
-    a node has children.
+    When a node is processed, it runs its registered item's Process() and then all child nodes in
+    a depth-first manner. It implements IEnumerable, allowing for easy iteration over its
+    children.
 
-    There is nothing preventing a StepTree branch from having an attached Step
-    object, but it is not recommended, and will be disallowed by convention and
-    possibly by validation in the future.
+    There are no separate tree classes for leaf nodes and internal nodes. There is nothing
+    preventing a step node from having children, but it is not recommended, and will be
+    disallowed by convention and possibly by validation in the future.
     #>
 
 
-    [string] $name = $null
     [string] $slug = $null
-    [System.Collections.Generic.List[StepTree]] $children = $null
-    [tags] $tags = $null
+    [System.Collections.Generic.List[StepsTree]] $children = $null
 
     # For IEnumerable implementation, track the current index for iteration
     [int] $currentIndex = 0
 
 
-    StepTree([object]$config) {
+    StepsTree([object]$config) {
         <#
         .SYNOPSIS
-        Constructor for the StepTree class
+        Constructor for the StepsTree class
+
+        .DESCRIPTION
+        Builds this node's [StepItem]/[StepSection] via [StepFactory] (which validates the slug),
+        registers it in [Steps] (which enforces slug uniqueness across the whole run), then
+        builds child nodes from config.items.
 
         .PARAMETER config
         The node configuration
         #>
 
-        # TODO: This regex validation is duplicated in Step - dedup, along with the name validation above, at some later time.
-        if (-not ($config.slug -and $config.slug -is [string] -and $config.slug -match '^[a-zA-Z0-9_-]+$')) {
-            throw [System.ArgumentException]::new("Every item must contain a slug matching '^[a-zA-Z0-9_-]+`$'")
-        }
-
-        if($null -ne $config.name){
-        $this.name = $config.name
-        }
-        $this.slug = $config.slug
-
-        $this.tags = [tags]::new()
-        if ($null -ne $config.tags) {
-            $this.tags.AddTags($config.tags)
-        }
-
-        # Add and associate Step object to the Steps collection
-        $steps = [Steps]::GetInstance()
-        
-        <#
-        In theory, our design doesn't preclude us from a "section" also having a plugin and step
-        associated with it, but it isn't a great idea, and currently we have an issue where
-        Step creation fails because no plugin is specified for a section.
-        So we will just skip adding a Step for sections for now.
-
-        This is already marked as unsupported in the documentation, so we will just enforce that here.
-        We can always change this in the future if we want to support it, but for now, we will just skip adding a Step for sections.
-        #>
-        if($config.type -eq "step"){
-            $steps.Add([Step]::new($config))
-        }
-
-        # Do nothing for Sections
+        $item = [StepFactory]::Create($config)
+        [Steps]::GetInstance().Add($item)
+        $this.slug = $item.slug
 
         # Initialize children list before handling imports or regular items
-        $this.children = [System.Collections.Generic.List[StepTree]]::new()
+        $this.children = [System.Collections.Generic.List[StepsTree]]::new()
 
-        # Deprecated; Imports are handled via plugins now
-        # # Special handling for Import
-        # if($config.type -eq "import"){
-        #     # Import steps are not added to the Steps collection, but we will still create a StepTree node for them
-        #     Write-Debug "[StepTree]::new() Import: '$($config.name)'@'$($config.uri)'"
-        #     foreach ($child in [SourceFactory]::Create($config)) {
-        #         #Write-Debug "[StepTree]::new() Adding imported child StepTree node '$($child.name)' to parent '$($this.name)'"
-        #         $this.Add($child)
-        #     }
-        # }
-        
         if ($null -ne $config.items -and $config.items -is [System.Collections.IEnumerable]) {
             foreach ($stepConfig in $config.items) {
-                # We probably don't actually need to complicate things with a factory
-                #$this.Add([StepTreeFactory]::Create($itemConfig))
-
-                #Write-Debug "[StepTree]::new() Adding child StepTree node '$($stepConfig.name)' to parent '$($this.name)'"
-
-                $this.Add([StepTree]::new($stepConfig))
+                $this.Add([StepsTree]::new($stepConfig))
             }
         }
 
     }
 
 
-    [void] Add([StepTree] $child) {
+    [StepBase] GetItem() {
+        <#
+        .SYNOPSIS
+        Returns the [StepItem]/[StepSection] registered for this node's slug.
+
+        .NOTES
+        Every node registers an item when it is built, so a missing item means the registry was
+        reset or changed underneath the tree; that is treated as an error.
+        #>
+        $item = [Steps]::GetInstance().Get($this.slug)
+        if ($null -eq $item) {
+            throw [System.InvalidOperationException]::new("No step or section is registered for slug '$($this.slug)'.")
+        }
+        return $item
+    }
+
+
+    [void] Add([StepsTree] $child) {
         <#
         .SYNOPSIS
         Adds a child node to the tree.
 
         .DESCRIPTION
-        Appends a StepTree-derived object to the internal children collection.
+        Appends a StepsTree-derived object to the internal children collection.
         Null values are rejected to maintain collection integrity.
 
         .PARAMETER child
@@ -128,14 +100,14 @@ class StepTree : System.Collections.IEnumerable{
     [void] Remove() {
         <#
         .SYNOPSIS
-        Recursively unregisters this subtree's steps from the Steps registry.
+        Recursively unregisters this subtree's steps and sections from the Steps registry.
 
         .DESCRIPTION
-        Removes every descendant's registered Step first (depth-first), then this node's own
-        registered Step, if any. Used by ApplyPendingOverlay() to discard a node's existing
-        content before grafting in a [StepTree]-shaped overlay, so the overlay's own
-        construction has clean slugs to register against and no orphaned Step entries are
-        left behind in the registry once this subtree is no longer part of the tree.
+        Removes every descendant's registered item first (depth-first), then this node's own.
+        Used by ApplyPendingOverlay() to discard a node's existing content before grafting in an
+        overlay, so the overlay's own construction has clean slugs to register against and no
+        orphaned entries are left behind in the registry once this subtree is no longer part of
+        the tree.
 
         .NOTES
         Does not touch $this.children itself - the caller is responsible for
@@ -160,16 +132,18 @@ class StepTree : System.Collections.IEnumerable{
         previously-processed step in the run takes effect the next time a node with a matching
         slug is visited - not only for children of the requesting step.
 
-        Building the replacement [Step]/[StepTree] happens here, rather than eagerly when the
-        overlay was requested: a structural (section) overlay commonly reuses slugs still
-        held by the subtree it's replacing (e.g. "keep this child, just change its
-        parameters"), so the old subtree is unregistered via Remove() FIRST, and only then is
-        the overlay config actually constructed - giving it clean slugs to register against.
+        Building the replacement happens here, rather than eagerly when the overlay was
+        requested: a structural overlay commonly reuses slugs still held by the subtree it's
+        replacing (e.g. "keep this child, just change its parameters"), so the old subtree is
+        unregistered via Remove() FIRST, and only then is the overlay config actually
+        constructed - giving it clean slugs to register against.
 
-        A config with type 'step' is a leaf-only replacement: only this slug's registered Step
-        is swapped; this node's position, tags and children are untouched. Any other config is
-        a structural replacement: this node's own subtree is discarded (via Remove()) and its
-        name/tags/children are replaced with the overlay's.
+        - type 'step' onto a step: leaf-only replacement. Only the registered [StepItem] is
+          swapped (including its tags); this node's position and children are untouched.
+        - type 'step' onto a section: the section and its whole subtree are discarded (via
+          Remove()) and this node becomes a leaf running the new step.
+        - type 'section' onto anything: this node's subtree is discarded (via Remove()) and
+          replaced by the overlay's section and children.
         #>
         $pendingOverlays = [PendingOverlays]::GetInstance()
         if (-not $pendingOverlays.HasOverlay($this.slug)) {
@@ -177,24 +151,34 @@ class StepTree : System.Collections.IEnumerable{
         }
 
         $config = $pendingOverlays.Drain($this.slug)
+        $steps = [Steps]::GetInstance()
 
         if ($config.type -eq 'step') {
-            if (-not [Steps]::GetInstance().Exists($this.slug)) {
-                throw [System.ArgumentException]::new("No step with slug '$($this.slug)' exists to overlay.")
+            if (-not $steps.Exists($this.slug)) {
+                throw [System.ArgumentException]::new("No step or section with slug '$($this.slug)' exists to overlay.")
             }
-            [Log]::Debug("[StepTree]::ApplyPendingOverlay() - Replacing API-requested step '$($this.slug)'.")
-            [Steps]::GetInstance().Update([Step]::new($config))
-            return
+
+            # Overlay a step onto a step: just replace the registered [StepItem] and leave this node's children intact.
+            if ($steps.Get($this.slug) -is [StepItem]) {
+                [Log]::Debug("Replacing API-requested step '$($this.slug)'.", "[StepsTree]::ApplyPendingOverlay()")
+                $steps.Update([StepFactory]::Create($config))
+                return
+            }
+
+            # Overlay a step onto a section: discard the section and its children, and replace it with the new step.
+            [Log]::Debug("Replacing section '$($this.slug)' and its children with an API-requested step.", "[StepsTree]::ApplyPendingOverlay()")
+            $this.Remove()
+            $steps.Add([StepFactory]::Create($config))
+            $this.children = [System.Collections.Generic.List[StepsTree]]::new()
+            $this.currentIndex = 0
         }
         elseif ($config.type -eq 'section') {
-            [Log]::Debug("[StepTree]::ApplyPendingOverlay() - Replacing subtree '$($this.slug)' with an API-requested overlay.")
+            [Log]::Debug("Replacing subtree '$($this.slug)' with an API-requested overlay.", "[StepsTree]::ApplyPendingOverlay()")
             $this.Remove()
-            $overlay = [StepTree]::new($config)
+            $overlay = [StepsTree]::new($config)
 
-            # Replace current node's properties with those from the overlay
-            # If we add class properties later, make sure to copy them from the overlay as well
-            $this.name = $overlay.name
-            $this.tags = $overlay.tags
+            # The overlay's item is already registered under this slug by its constructor; only
+            # the structure needs copying. If we add class properties later, copy them here too.
             $this.children = $overlay.children
 
             # Index *SHOULD* still be 0, but in case it isn't, reset the current index to start processing the new children from the beginning.
@@ -207,49 +191,27 @@ class StepTree : System.Collections.IEnumerable{
     }
 
 
-    [bool] checkConditionals() {
+    hidden [void] AddPendingInserts([StepBase] $item) {
         <#
         .SYNOPSIS
-        Checks if the step should be executed based on its conditionals.
+        Adds any configs the item's plugin queued via Api.Configuration.Insert() as children.
 
         .DESCRIPTION
-        Compares this node's tags against the run's configured IncludeTags/ExcludeTags:
-        - Matches neither: run
-        - Matches exclude only: skip
-        - Matches include only: run
-        - Matches both: fall back to the 'tagsPrecedence' variable ('include' runs, 'exclude' skips,
-          unset/anything else defaults to running)
-
-        .NOTES
-        Checking conditionals in StepTree vs. Step allows for skipping entire sections of the tree.
-
-        .OUTPUTS
-        [bool] True if all conditionals are met, false otherwise
+        Insert() may have been called multiple times (per Execute() or across retries); each
+        queued config becomes its own child, added in the same order Insert() was called.
+        Each config needs its own slug; [StepFactory] rejects one without.
         #>
-        $variables = [Variables]::GetInstance()
-        $includeTags = $variables.IncludeTags
-        $excludeTags = $variables.ExcludeTags
-
-        $matchesInclude = $includeTags.Count() -gt 0 -and $this.tags.HasTags($includeTags.GetTags())
-        $matchesExclude = $excludeTags.Count() -gt 0 -and $this.tags.HasTags($excludeTags.GetTags())
-
-        [Log]::Trace("$($this.name) matchesInclude=$matchesInclude matchesExclude=$matchesExclude", "[StepTree]::checkConditionals()")
-
-        # Run by default if no conditionals trigger
-        $rtn = $true
-
-        if ($matchesExclude) {
-            $rtn = $false
+        if (-not ($item -is [StepItem]) -or $null -eq $item.plugin.Api) {
+            return
         }
 
-        if ($matchesInclude -and $matchesExclude) {
-            $precedence = [Variables]::GetInstance().Get('tagsPrecedence')
-            $rtn = $precedence -ne 'exclude'
+        foreach ($insertedConfig in $item.plugin.Api.Configuration.GetPendingInserts()) {
+            [Log]::Debug("Inserting API-requested child config '$($insertedConfig.name)' under '$($this.slug)'", "[StepsTree]::AddPendingInserts()")
+            $this.Add([StepsTree]::new($insertedConfig))
         }
-
-        return $rtn
+        $item.plugin.Api.Configuration.ClearPendingInserts()
     }
-    
+
 
     [object] Process(){
         <#
@@ -261,38 +223,30 @@ class StepTree : System.Collections.IEnumerable{
         Really a boolean, but PowerShell binding quirks require it to be declared as System.Object.
         #>
 
-        # Apply any overlay queued for this node's own slug before doing anything else, so a
-        # [StepTree]-shaped overlay's tags are honored by checkConditionals() below, and a
-        # [Step]-shaped overlay's plugin is what actually runs.
+        # Apply any overlay queued for this node's own slug before doing anything else, so the
+        # overlay's tags are honored by checkConditionals() below, and its plugin is what
+        # actually runs.
         $this.ApplyPendingOverlay()
 
+        $item = $this.GetItem()
+
         # Check if we even need to run this step, given our conditionals
-        if (-not $this.checkConditionals()) {
-            [Log]::Debug("[StepTree]::Process() - $($this.name) conditionals not met. Skipping execution.")
+        if (-not $item.checkConditionals()) {
+            [Log]::Debug("$($item.name) conditionals not met. Skipping execution.", "[StepsTree]::Process()")
 
-            # Returning early will skip processing childres as well; this is what we want.
+            # Returning early will skip processing children as well; this is what we want.
+            # Known bug (GitHub #28): no result is recorded for a skipped item, so it does not
+            # count as processed.
             return $true
-
-            # Would be nice to note somehow that step was skipped, but result is stored in Step object, not StepTree
-            # TODO: Ponder this and figure out a solution - maybe force the result into the StepTree's result property?
-            #$res = @{success = $true; skipped = $true}
-            #return $res
         }
 
         $stepTotal = 0
         $stepSuccess = 0
         $stepFailure = 0
 
-        $step = [Steps]::GetInstance().Get($this.slug)
-
-        # Note: DO NOT wrap this in a try/catch as [Step]::Process() SHOULD
+        # Note: DO NOT wrap this in a try/catch as [StepItem]::Process() SHOULD
         # throw an unhandled exception if set to "abort" on error.
-        # Only call Process() if the step exists (sections have no step in the registry)
-        if ($null -ne $step) {
-            $res = $step.Process()
-        } else {
-            $res = $null
-        }
+        $res = $item.Process()
 
         switch ($res) {
             $true {
@@ -304,25 +258,13 @@ class StepTree : System.Collections.IEnumerable{
                 $stepTotal++
             }
             $null {
-                # Step was not found, so we don't count it as a step
-                # This is actually expected for sections, which do not have a corresponding step in the registry.
-                [Log]::Debug("[StepTree]::Process() - Step '$($this.name)' not found.")
+                # Sections return $null: they are not counted as a step themselves.
             }
         }
 
         # Drain any configs the plugin queued via Api.Configuration.Insert() during its own step,
         # so they run as additional children of this node in the same pass.
-        # PowerShell property access on $null short-circuits to $null, so this chain is safe even
-        # when $step (e.g. sections have none) or $step.plugin is $null.
-        # Insert() may have been called multiple times (per Execute() or across retries); each
-        # queued config becomes its own child here, added in the same order Insert() was called.
-        if ($null -ne $step.plugin.Api) {
-            foreach ($insertedConfig in $step.plugin.Api.Configuration.GetPendingInserts()) {
-                [Log]::Debug("[StepTree]::Process() - Inserting API-requested child config '$($insertedConfig.name)' under '$($this.name)'")
-                $this.Add([StepTree]::new($insertedConfig))
-            }
-            $step.plugin.Api.Configuration.ClearPendingInserts()
-        }
+        $this.AddPendingInserts($item)
 
         foreach ($child in $this.children) {
             $res = $child.Process()
@@ -337,12 +279,16 @@ class StepTree : System.Collections.IEnumerable{
                     $stepTotal++
                 }
                 $null {
-                    # Step was not found, so we don't count it as a step
+                    # Not counted as a step
                 }
             }
         }
 
-        [Log]::Trace("[StepTree]::Process() - '$($this.name)' - Processed $stepTotal steps: $stepSuccess succeeded, $stepFailure failed.")
+        if ($item -is [StepSection]) {
+            $item.Complete($stepSuccess, $stepFailure)
+        }
+
+        [Log]::Trace("'$($item.name)' - Processed $stepTotal steps: $stepSuccess succeeded, $stepFailure failed.", "[StepsTree]::Process()")
 
         if ($stepFailure -gt 0) {
             return $false
@@ -367,8 +313,8 @@ class StepTree : System.Collections.IEnumerable{
         $this.currentIndex = $index
     }
 
-    
-    [StepTree] GetCurrentItem() {
+
+    [StepsTree] GetCurrentItem() {
         if ($this.children.Count -eq 0) {
             throw [System.InvalidOperationException]::new("No items are available")
         }

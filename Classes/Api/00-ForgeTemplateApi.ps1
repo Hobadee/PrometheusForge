@@ -8,7 +8,7 @@ class ForgeTemplateApi {
     plugins don't need to know how the engine resolves its variable source.
 
     .NOTES
-    Step parameters are already expanded once at StepTree-construction time (before any
+    Step parameters are already expanded once at StepsTree-construction time (before any
     processing runs), against whatever Variables existed then. Re-expanding via this API at
     Execute()-time picks up variables set since then (e.g. by an earlier step, or via
     ForgeConfigurationApi.Insert()-driven dynamic steps) - it is not merely redundant.

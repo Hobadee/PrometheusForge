@@ -8,8 +8,8 @@ metadata:
 
 root:
   - type: section
-    name: root
-    slug: root
+    name: Imported section 1.2
+    slug: imported-section-1-2
     items:
       - type: step
         name: Section 1.2.1

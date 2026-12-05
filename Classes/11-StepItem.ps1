@@ -1,7 +1,10 @@
-class Step{
+class StepItem : StepBase {
     <#
     .SYNOPSIS
-    Represents a single step in the process
+    Represents a single step in the process: a node that runs a task plugin.
+
+    .NOTES
+    Name, slug, config, result, tags and conditionals are inherited from [StepBase].
     #>
 
     # Default Values
@@ -9,30 +12,17 @@ class Step{
     $default_delay = 1
     $default_onError = "fail"
 
-    [string] $name = $null
-    [string] $slug = $null
     [taskPluginInterface] $plugin = $null
-    [object] $config = $null
-    [object] $result = $null
 
 
-    Step([object]$config) {
+    StepItem([object]$config) : base($config) {
         <#
         .SYNOPSIS
-        Initializes a new instance of the Step class
-        #>
-        
-        # TODO: This regex validation is duplicated in StepTree - dedup, along with the name validation above, at some later time.
-        if (-not ($config.slug -and $config.slug -is [string] -and $config.slug -match '^[a-zA-Z0-9_-]+$')) {
-            [Log]::Debug("[Step]::new() Failed attempt to create a Step with an invalid slug: $($config.slug)")
-            throw [System.ArgumentException]::new("Every step must contain a slug matching '^[a-zA-Z0-9_-]+`$'")
-        }
+        Initializes a new instance of the StepItem class
 
-        if ($null -ne $config.name){
-            $this.name = $config.name
-        }
-        $this.slug = $config.slug
-        $this.config = $config
+        .NOTES
+        Slug validation and the shared fields are handled by the [StepBase] constructor.
+        #>
 
         # Note: DO NOT check for plugin name here - that may be deferred until
         # execution time.  We will check for plugin name and parameters in
@@ -40,29 +30,15 @@ class Step{
 
         # We don't actually *REQUIRE* parameters - plugins *MAY* have no parameters.  (Although it is probably rare.)  So we will just warn if they are missing, but not throw an exception.
         if (-not ($this.config.parameters -and $this.config.parameters -is [object])){
-            [Log]::Debug("[Step]::new() Step $($this.config.name) does not include plugin parameters.  This may be valid if the plugin does not require parameters, but it is unusual.")
+            [Log]::Debug("Step $($this.config.name) does not include plugin parameters.  This may be valid if the plugin does not require parameters, but it is unusual.", "[StepItem]::new()")
         }
 
         if($true -ne $this.config.defer_binding){
             $this.InitializePlugin()
         }
         else {
-            [Log]::Debug("Step $($this.name) is configured for late binding. Plugin will be resolved at execution time.")
+            [Log]::Debug("Step $($this.name) is configured for late binding. Plugin will be resolved at execution time.", "[StepItem]::new()")
         }
-    }
-
-
-    [bool] IsProcessed(){
-        <#
-        .SYNOPSIS
-        Checks if the step has been processed
-        
-        .OUTPUTS
-        System.Boolean
-        - $true  if the step has been processed
-        - $false if the step has not been processed
-        #>
-        return $null -ne $this.result
     }
 
 
@@ -114,8 +90,6 @@ class Step{
                 throw [System.Exception]::new("Step: $($this.name) - Failed to set parameters for plugin $($this.config.plugin): $err")
             }
         }
-
-        #Write-Debug "[Step]::InitializePlugin() - $($this.name) - Plugin initialized"
         
         # Parameters are now stored in the plugin
         # We could remove them from the config to reduce memory bloat, but
@@ -165,7 +139,7 @@ class Step{
 
         # Check if we need to initialize the plugin for late binding
         if($null -eq $this.plugin) {
-            [Log]::Debug("[Step]::Process() - $($this.name) is configured for late binding. Initializing plugin now.")
+            [Log]::Debug("$($this.name) is configured for late binding. Initializing plugin now.", "[StepItem]::Process()")
             $this.InitializePlugin()
         }
 
@@ -231,37 +205,10 @@ class Step{
             [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).")
         }
 
-        # Check if we need to register the result
-        if ($this.config.result -and $this.config.result -is [string]){
-            # Store the result
-            $configuration = [Variables]::GetInstance()
-            $configuration.Set($this.config.result, $res)
-        }
-
-        $this.result = $res
-
-        #Write-Debug "[Step]::Process() - $($this.name) - Result: $($res | Out-String)"
+        # Store the result (and register it as a variable if config.result is set)
+        $this.SetResult($res)
 
         return $res.success
     }
-
-
-    [object] GetResult() {
-        <#
-        .SYNOPSIS
-        Gets the result of the current step
-
-        .OUTPUTS
-        System.Object
-        - The result of the step, or $null if it hasn't been processed
-        #>
-        if ($this.IsProcessed()) {
-            return $this.result
-        }
-
-        return $null
-    }
-
-
 
 }
