@@ -17,33 +17,15 @@ before processing begins)
 
 
 ## Step conditionals (`when:`) - GitHub #20
-IMPLEMENTED for steps on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
+IMPLEMENTED for steps and sections on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
 ("Conditional steps (`when:`)") and `Samples/Sample.Conditionals.yaml`.
 
-### MUST DO BEFORE MERGING INTO `develop`: sections (#22)
-Resolve #22 (sections registered in `[Steps]`) and make `when:` work on sections, so a section's `when:` skips its
-whole subtree.  Until then, a non-empty `when:` on a section is deliberately rejected at load time.  Code written to
-fail on a section `when:`, to revert or rework once #22 lands:
-- `Classes/12-StepTree.ps1`, constructor: the `else` branch after `if($config.type -eq "step")` throws
-  `[System.NotSupportedException]` for a non-empty `when:` on any non-step node.  Remove it.
-- `Classes/12-StepTree.ps1`, `checkConditionals()`: only looks up a `[Step]` in `[Steps]` for the node's slug, so
-  sections never get a condition evaluated.  Should just work once sections have a `[Step]`; also drop the
-  "Sections have no [Step]..." line in its `.NOTES`.
-- `Classes/12-StepTree.ps1`, `ApplyPendingOverlay()`: the section (subtree) path copies `name`/`tags`/`children`
-  from the overlay.  Make sure the section's condition is replaced too, wherever it ends up living.
-- `Tests/Private/Classes/StepTree.tests.ps1`, `StepTree construction`: `'rejects a when condition on a section'`
-  asserts the throw; replace it with tests that a section `when:` skips/runs its subtree.  `'allows an empty when on
-  a section'` and `'rejects a non-string when on a section'` should still hold.
-- `Tests/Public/Invoke-Forge.Tests.ps1`, `Invoke-Forge options` / `when conditions`: `'fails at load time when a
-  section has a when'` asserts the throw; replace with an end-to-end section skip test.
-- `README.md`, "Conditional steps (`when:`)": remove the "steps only for now" note.
-
 ### How it works
-- `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; each `[Step]` gets one
-  (`$step.condition`) at construction, so a non-string `when:` fails at load time.
-- `StepTree.checkConditionals()` checks tags first, then `$step.condition.ShouldRun()`.  Both must pass.  A tag-skipped
-  step's `when:` is never evaluated.  Evaluated at `Process()` time, after `ApplyPendingOverlay()`, so it's late-bound
-  and a step overlay's `when:` is honored.
+- `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; every `[StepBase]` (step or
+  section) gets one (`$item.condition`) at construction, so a non-string `when:` fails at load time.
+- `StepBase.checkConditionals()` checks tags first, then `$this.condition.ShouldRun()`.  Both must pass.  A tag-skipped
+  item's `when:` is never evaluated.  `[StepsTree]` calls it at `Process()` time, after `ApplyPendingOverlay()`, so it's
+  late-bound and an overlay's `when:` (step or section) is honored.  A section that fails skips its whole subtree.
 - `ShouldRun()` expands with `[TemplateEngine]::ExpandString()` and evaluates with `[scriptblock]::Create()`.  YAML is
   trusted, so there's no injection hardening.
 

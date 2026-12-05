@@ -659,6 +659,36 @@ variables:
             [Variables]::GetInstance().Get('onlyInWorkflow') | Should -Be 'kept'
         }
 
+        It 'rejects a duplicated section slug at load, before any step runs' {
+            $path = New-Workflow 'duplicate-section.yaml' @'
+name: Duplicate section
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  items:
+    - type: step
+      name: First step
+      slug: first-step
+      plugin: TextOutput
+      result: firstResult
+      parameters:
+        message: first
+        level: Trace
+    - type: section
+      name: Group
+      slug: group
+    - type: section
+      name: Group again
+      slug: group
+'@
+            $exceptionType = [System.ArgumentException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType
+            [Variables]::GetInstance().HasKey('firstResult') | Should -BeFalse
+        }
+
         It 'resets state left over from a previous run' {
             [Variables]::GetInstance().Set('leftover', 'from previous run')
 
@@ -779,13 +809,16 @@ root:
             [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
         }
 
-        It 'fails at load time when a section has a when' {
-            $path = New-WhenWorkflow 'when-section.yaml' '' "when: '`$true'"
-            $exceptionType = [System.NotSupportedException]
+        It 'runs or skips a whole section from its when: dept=<Dept>' -ForEach @(
+            @{ Dept = 'Sales'; Runs = $true }
+            @{ Dept = 'HR'; Runs = $false }
+        ) {
+            $path = New-WhenWorkflow "when-section-$Dept.yaml" '' "when: '`"{{ dept }}`" -eq `"Sales`"'"
 
-            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType
+            Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
 
-            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('conditionalResult') | Should -Be $Runs
+            [Variables]::GetInstance().HasKey('afterResult') | Should -Be $Runs
         }
     }
 }
