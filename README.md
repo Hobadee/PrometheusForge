@@ -26,6 +26,7 @@ to maintain.
 - Imported configuration sections and templated file paths
 - Extensible task plugin architecture
 - Plugin-requested step insertion and same-name step replacement
+- Conditional steps with `when:` expressions
 - Serial workflow execution with configurable task behavior
 
 ## Requirements
@@ -76,8 +77,75 @@ Current execution behavior:
 
 - Workflows run serially in dependency order.
 - The default run mode is non-interactive and aborts on error.
-- The current built-in example plugin is `TextOutputPlugin`.
+- Built-in plugins (core utilities, Asana, and the YAML source) and their parameters are documented in
+  Asana) and [SOURCE_PLUGINS.md](SOURCE_PLUGINS.md) (document loaders such as `yamlSource`).
 
+### Steps and sections
+
+Every node in the tree is either a **step** (`type: step`, runs a plugin) or a **section**
+(`type: section`, groups child `items`). A node with no `type` is treated as a section; any other
+`type` is an error.
+
+Steps and sections are registered the same way, so:
+
+- **Every slug must be unique across the whole run** - steps and sections alike, including anything
+  pulled in by an import. A duplicate in the main file fails the run at load time, before any step
+  executes; a duplicate brought in by an import fails when that import runs.
+- **Both can be tagged**, and tag include/exclude rules apply to both. Skipping a section skips
+  everything under it.
+- **Both have results.** A section's result is recorded once its children have run:
+  `success` (true when no direct child failed), `total`, `succeeded` and `failed` (counts of direct
+  children). Read it with `{{ step.<sectionSlug>.success }}`, or store it with `result:` just like a
+  step.
+
+Known limitation: a step or section skipped by its tags records no result, so it does not count as
+processed ([#28](https://github.com/Hobadee/PrometheusForge/issues/28)).
+
+
+## Conditional steps (`when:`)
+
+A step can carry a `when:` expression that decides, at run time, whether it runs.  The expression is expanded with
+the same `{{ variable }}` templating used everywhere else, then evaluated as PowerShell.  It must output exactly one
+`[bool]`: `$true` runs the step and `$false` skips it.
+
+```yaml
+- type: step
+  name: Buy phone
+  slug: buy-phone
+  when: '"{{ department }}" -eq "Sales" -and {{ headcount }} -gt 0'
+  plugin: TextOutput
+  parameters:
+    message: Buying a phone for {{ fullName }}
+```
+
+See [Samples/Sample.Conditionals.yaml](Samples/Sample.Conditionals.yaml) for a runnable example.
+
+How it behaves:
+
+- No `when:` (or an empty one) means the step runs.
+- Tags are checked first.  A step skipped by tags never evaluates its `when:`.
+- `when:` is evaluated when the step is reached, so it can use results from earlier steps, e.g.
+  `when: '"{{ previousResult.success }}" -eq "True"'`.
+- If the expression is not empty but expands to an empty string (e.g. `when: '{{ flag }}'` with `flag` unset), the step
+  is skipped.
+- Skipped steps are logged at `Debug` and count as a success for their section.
+- These stop the whole run with an error, since they mean the YAML is wrong: a `when:` that isn't a string (caught when
+  the file loads), a parse error, an error thrown while evaluating, or a result that isn't exactly one `[bool]`.
+- `when:` works on sections too.  A section whose `when:` is false is skipped along with everything inside it, and
+  the `when:` of steps inside a skipped section is never evaluated.
+
+Writing expressions:
+
+- **Quote the whole value in YAML.**  A value starting with `{` is a YAML mapping, so `when: {{ x }} -eq 1` is invalid.
+  Single quotes on the outside are easiest: `when: '"{{ x }}" -eq "y"'`.
+- **Quote string values inside the expression.**  Templating is plain text substitution, so `"{{ dept }}" -eq "Sales"`
+  needs the inner double quotes.  Numbers can go bare: `'{{ count }} -gt 5'`.
+- **Booleans render as `True`/`False`**, which PowerShell reads as a command.  Use `'${{ flag }}'` (renders as
+  `$True`) when the variable is always set.  If it might be missing (an optional flag, or the result of a step that
+  may have been skipped), use `'"{{ flag }}" -eq "True"'` instead: a missing `${{ flag }}` renders as a bare `$`,
+  which stops the run with an error.
+- **Missing variables render as an empty string**, so `'"{{ missing }}" -eq ""'` is `$true`.
+- The YAML is trusted: the expression is ordinary PowerShell and can run any code, just like a plugin.
 
 ## Insert vs. Overlay
 
@@ -107,6 +175,11 @@ Inserts are handled by the `ImportConfig` task plugin, which loads a document vi
     uri: "./sections/enroll-device.yaml"
     sourcePluginName: yamlSource
 ```
+
+If the imported document's `root` is a single section or step, it is inserted as-is. If it is a bare
+list of items, each item is inserted on its own, in order. Every imported step and section keeps its
+own slug, and those slugs have to be unique across the whole run, so give each imported file's
+sections their own slugs rather than reusing generic ones like `root`.
 
 ### Overlay
 
@@ -145,26 +218,26 @@ An overlay can be requested three ways:
 - **From a plugin's own code**, via `Api.Configuration.RequestOverlay(slug, config)`.
 
 Whichever way it's requested, the request is queued and applied the next time a tree node with
-that slug is processed (`StepTree.ApplyPendingOverlay()`), so the overlay can target any node in
+that slug is processed (`StepsTree.ApplyPendingOverlay()`), so the overlay can target any node in
 the tree - not only nodes under a particular location, and not only children of the requesting
-step; it can target anywhere in the whole tree. A `type: step` overlay swaps only the step's
-implementation; the node's position, tags, and children are left untouched. Any other `type` (e.g.
-`section`) replaces the whole subtree - position, tags, and children included.
+step; it can target anywhere in the whole tree. The overlay keeps the node's position in the tree,
+and replaces everything else about it with what the overlay config says:
 
-An overlay's `type` doesn't need to match what it's replacing:
-
-- Replacing a step with a `type: section` config (with its own `items`) works directly - the old
-  step's registration is cleared before the section is built, so a step-shaped and a section-shaped
-  target look the same to the underlying machinery.
-- Replacing a *section* with a bare `type: step` config does **not** work directly - it throws,
-  because a section never registers a `Step` for the leaf-only overlay path to find. Get the same
-  effect by wrapping the replacement in a `type: section` config whose `items` contains a single
-  `type: step` entry; that goes through the structural path instead, which doesn't care what the
-  original target was.
+- **Step onto a step:** only the step itself is swapped. Its tags are the overlay's own, not the
+  original step's, so restate any tags you want to keep. (An option to keep the original tags is
+  tracked in [#29](https://github.com/Hobadee/PrometheusForge/issues/29).)
+- **Step onto a section:** the section and all of its children are discarded, and the node becomes
+  a single step.
+- **Section onto anything:** the whole subtree is discarded and replaced by the overlay's section
+  and its `items`. The overlay may reuse slugs from the subtree it replaces, since the old subtree
+  is unregistered before the overlay is built.
 
 This kind of overlay is the "Robust Overlays" work described in `TODO.md`.
 
 ## Plugin Development
+
+For the plugins that ship with Prometheus Forge and their parameters, see [TASK_PLUGINS.md](TASK_PLUGINS.md) and
+[SOURCE_PLUGINS.md](SOURCE_PLUGINS.md).
 
 Task plugins implement the `taskPluginInterface` contract. Existing plugin examples are available in
 `Classes/Plugins/Task/`, and the interface is defined in `Classes/Plugins/00-taskPluginInterface.ps1`.
@@ -215,5 +288,5 @@ isn't a 100% guarantee.
 ## Roadmap
 
 - Expand test coverage across the full workflow surface
-- Add advanced templating, including conditional expressions and recursive nested expansion
+- Add advanced templating, including recursive nested expansion
 - Improve step addon overlay insertion semantics and lazy loading

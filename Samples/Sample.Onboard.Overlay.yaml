@@ -41,14 +41,56 @@ variables:
 # A `type: step` entry swaps only that step's plugin/parameters; a `type: section` entry
 # replaces the whole subtree - including its children - at that slug. A single entry doesn't
 # need to be wrapped in a list; an overlay containing only `root` (no `variables`) is valid.
-#root:
-#  - type: step
-#    name: Purchase Zoom license
-#    slug: purchase-zoom-license
-#    plugin: TextOutput
-#    parameters:
-#      message: Purchasing Zoom license (Enterprise tier) for {{ fullName }}...
-#      level: "{{globalLevel}}"
-#    tags:
-#      - Purchase
-#      - Zoom
+root:
+  - type: section
+    name: Purchase Zoom license
+    slug: purchase-zoom-license
+    items:
+      - type: step
+        name: Purchase Zoom license
+        slug: purchase-zoom-license-step
+        plugin: TextOutput
+        parameters:
+          message: Purchasing Zoom license (Enterprise tier) for {{ fullName }}...
+          level: "{{globalLevel}}"
+        tags:
+          - Purchase
+          - Zoom
+      - type: section
+        name: Configure Zoom account
+        slug: configure-zoom-account
+        items:
+          - type: step
+            name: Configure Zoom account
+            slug: configure-zoom-account-step
+            plugin: TextOutput
+            parameters:
+              message: Configuring Zoom account for {{ fullName }}...
+              level: "{{globalLevel}}"
+            tags:
+              - Zoom
+          - type: step
+            name: Configure Zoom account - 2FA
+            slug: configure-zoom-account-2fa-step
+            plugin: TextOutput
+            parameters:
+              message: Configuring Zoom account 2FA for {{ fullName }}...
+              level: "{{globalLevel}}"
+            tags:
+              - Zoom
+      - type: step
+        name: Configure Zoom account - SSO
+        slug: configure-zoom-account-sso-step
+        plugin: TextOutput
+        parameters:
+          message: Configuring Zoom account SSO for {{ fullName }}...
+          level: "{{globalLevel}}"
+        tags:
+          - Zoom
+  - type: step
+    slug: mobile-device-management
+    tags:
+      - enroll-mdm
+    plugin: TextOutput
+    parameters:
+      message: Enrolling {{ fullName }}'s device in MDM...
