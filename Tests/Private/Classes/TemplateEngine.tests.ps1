@@ -162,7 +162,7 @@ Describe 'TemplateEngine edge cases' {
         function Add-TestStep {
             # Registers a step and gives it a result, as if it had already run.
             param([string] $Slug, [object] $Result)
-            $step = [Step]::new(@{
+            $step = [StepItem]::new(@{
                 type       = 'step'
                 name       = $Slug
                 slug       = $Slug
@@ -305,6 +305,16 @@ Describe 'TemplateEngine edge cases' {
             $rendered = [TemplateEngine]::ExpandString('value={{ step.fetch.object.value }}', [Variables]::GetInstance())
 
             $rendered | Should -Be 'value=42'
+        }
+
+        It 'resolves a section''s result for step.<sectionSlug>' {
+            $section = [StepSection]::new(@{ type = 'section'; slug = 'group' })
+            [Steps]::GetInstance().Add($section)
+            $section.Complete(2, 1)
+            $configuration = [Variables]::GetInstance()
+
+            [TemplateEngine]::ResolvePath('step.group.success', $configuration) | Should -BeFalse
+            [TemplateEngine]::ResolvePath('step.group.failed', $configuration) | Should -Be 1
         }
     }
 }

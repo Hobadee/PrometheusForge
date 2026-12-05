@@ -52,6 +52,15 @@ root:
               includeUppercase: false
               includeSpecial: false
             defer_binding: true
+            when: '"{{password.object.generatedPassword}}" -ne $null'
+          - type: step
+            name: Test skipping with when condition
+            slug: test-skipping-with-when-condition
+            plugin: TextOutput
+            parameters:
+              message: "This step should be skipped because the condition is false."
+            defer_binding: true
+            when: '"{{password.object.generatedPassword}}" -eq $null'
       - type: section
         name: Pre-Creation
         slug: pre-creation
@@ -79,6 +88,7 @@ root:
                   message: Purchasing YubiKey for {{ fullName }}...
                 tags:
                   - YubiKey
+                when: '"{{fullName}}" -ne $null'
               - type: step
                 name: Phone
                 slug: phone
@@ -213,7 +223,7 @@ root:
           - type: section
             name: Network Setup
             slug: network-setup
-            when: "{{driversInstalled}} == true"
+            when: '"{{driversInstalled}}" -eq $true'
             tags:
               - setup-computer
               - network

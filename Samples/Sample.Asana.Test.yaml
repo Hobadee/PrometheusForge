@@ -152,7 +152,7 @@ root:
 
           - type: section
             name: Asana Flags - Computer Type
-            slug: asana-flags-computer-type
+            slug: asana-flags-computer-type-section
             tags:
               - computer
               - hardware
