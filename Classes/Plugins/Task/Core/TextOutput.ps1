@@ -37,6 +37,10 @@ class TextOutput : TaskPluginInterface {
         return @{
             name = "TextOutput"
             version = "1.1.0"
+            description = "Writes a message to the log"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -82,4 +86,4 @@ class TextOutput : TaskPluginInterface {
 }
 
 # Register the TextOutput plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([TextOutput])
+[taskPluginRegistry]::GetInstance().RegisterPlugin([TextOutput], $true)

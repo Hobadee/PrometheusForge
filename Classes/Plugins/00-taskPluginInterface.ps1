@@ -235,9 +235,31 @@ class TaskPluginInterface {
         The following are recommended keys:
         - Description: A brief description of the plugin (string)
         - Author: The author of the plugin (string)
-        - License: The license under which the plugin is distributed (string)
+        - License: The license under which the plugin is distributed, ideally as an SPDX identifier such as 'MIT' (string)
+        - URL: Where to find the plugin, such as its repository or documentation page (string)
+
+        Get-ForgeTaskPlugins displays Name, Version, Author, License and Description, and also returns URL.
         #>
         throw [System.NotImplementedException]::new("PluginInfo method must be implemented by derived plugin")
+    }
+
+
+    static [void] Reset() {
+        <#
+        .SYNOPSIS
+        Optional hook to clear any static/shared state the plugin owns.
+
+        .DESCRIPTION
+        Called by Reset-ForgeState -Plugins for every registered task plugin. The default
+        implementation does nothing. Plugins that keep shared resources (singletons, caches,
+        credentials, etc.) can define their own static Reset() to clear them.
+
+        A hook defined on a shared base class (e.g. AsanaTaskPluginBase) is invoked only once,
+        no matter how many registered plugins inherit it.
+
+        .NOTES
+        Optional. Must be safe to call repeatedly and when no state has been created yet.
+        #>
     }
 
 }

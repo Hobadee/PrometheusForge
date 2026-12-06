@@ -36,6 +36,10 @@ class ImportConfig : TaskPluginInterface {
         return @{
             name = "ImportConfig"
             version = "1.0.0"
+            description = "Loads a configuration file through a source plugin and inserts it into the workflow"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -95,4 +99,4 @@ class ImportConfig : TaskPluginInterface {
 }
 
 # Register the ImportConfig plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([ImportConfig])
+[taskPluginRegistry]::GetInstance().RegisterPlugin([ImportConfig], $true)

@@ -1,9 +1,10 @@
-﻿# Project Status
+# Project Status
 
 Last updated: 2026-12-05
 
 # What we last did
 #22 merged into `develop` (`StepBase` -> `StepItem` / `StepSection`, `StepsTree` holds structure only). Follow-ups: #28 (skipped nodes not marked processed), #29 (keep-vs-replace tags on step overlays).
+Plugin registry cmdlets (branch `feature/ResetPlugins`): `Get-`/`Register-`/`Unregister-ForgeTaskPlugin(s)` and `...SourcePlugin(s)` added with a format view. Core task plugins and all built-in source plugins are protected (need `-Force` to unregister). Awaiting review.
 #20 - `when:` conditionals (branch `feature/20-Step-Conditionals`): `develop` merged in; `when:` now lives on `StepBase`, so it works on sections too (a false section `when:` skips its subtree). Awaiting review.
 
 
@@ -23,7 +24,7 @@ Found while writing the coverage tests; still need a decision unless marked RESO
 - `AsanaTaskPluginBase.ValidateRichText([string]$html)` - `$null` is coerced to `''` before the method runs, so its `$null -eq $html` early return can never fire (a `$null` fails with "must be wrapped in <body>"). Callers currently guard against `$null` themselves. (AGENTS.md coercion quirk; not auto-corrected.)
 - `SourceFactory.Create` - `$resolvedConfig = if (...) { $loadedConfig.root } else { ... }` unrolls a one-element `root:` list into that single element, so a one-item list is not wrapped in the "Imported section"; the item's own name/slug are used instead. (No longer matters for `ImportConfig`, which no longer wraps anything.)
 - `SourceFactory` is not referenced by any production code any more; `ImportConfig` replaced it. Marked with a TODO for removal (#22).
-- `taskPluginRegistry.GetPlugin()` builds instances with `[Activator]::CreateInstance($pluginName)`, i.e. it treats the plugin *name* as a class name resolved from module scope. It only works when a plugin's name equals its class name and the class lives in the module; it could use the `Type` already stored in `PluginRegistry` instead.
+- RESOLVED: `taskPluginRegistry.GetPlugin()` now builds plugins from the `Type` stored in `PluginRegistry` instead of resolving the plugin name as a module class name, so plugins registered with `Register-ForgeTaskPlugin` from outside the module can run.
 - RESOLVED: an overlay whose target slug is never visited by the tree during a run silently never applies, surfaced only via the end-of-run warning (see Recent Changes) - not a fail-fast case. Decided intentional: e.g. a company/department overlay for setting up application "Foo" should just be skipped, with no error, if a given user's run doesn't touch "Foo" at all. The end-of-run warning is sufficient; no throw needed.
 - RESOLVED (#22): a `type: step` overlay can now replace a section directly; the section's children are removed.
 

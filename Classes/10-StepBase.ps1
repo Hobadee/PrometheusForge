@@ -49,7 +49,9 @@ class StepBase {
 
         # Build the `when:` condition now, so a non-string `when:` fails at load time rather than mid-run.
         # The condition itself is evaluated later, at run time, by checkConditionals().  (See [StepCondition])
-        $this.condition = [StepCondition]::new($config.when, $this.slug)
+        # Messages name the step by its name, falling back to the slug when it has none.
+        $conditionOwner = if ([string]::IsNullOrEmpty($this.name)) { $this.slug } else { $this.name }
+        $this.condition = [StepCondition]::new($config.when, $conditionOwner)
     }
 
 

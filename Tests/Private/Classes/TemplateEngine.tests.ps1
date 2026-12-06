@@ -1,4 +1,4 @@
-﻿Using Module "../../../build/PrometheusForge/PrometheusForge.psd1"
+Using Module "../../../build/PrometheusForge/PrometheusForge.psd1"
 
 Describe 'TemplateEngine' {
     BeforeEach {
