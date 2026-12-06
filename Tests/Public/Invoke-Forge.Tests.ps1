@@ -821,4 +821,62 @@ root:
             [Variables]::GetInstance().HasKey('afterResult') | Should -Be $Runs
         }
     }
+
+    Context 'onError: abort (GitHub #18)' {
+        BeforeAll {
+            # A step that always fails: ImportConfig pointed at a file that does not exist.
+            $missing = Join-Path $TestDrive 'does-not-exist.yaml'
+
+            $script:abortWorkflow = New-Workflow 'abort.yaml' @"
+name: Abort workflow
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  items:
+    - type: section
+      name: Inner section
+      slug: inner-section
+      items:
+        - type: step
+          name: Failing step
+          slug: failing-step
+          plugin: ImportConfig
+          onError: abort
+          retry:
+            retries: 1
+            delay: 0
+          parameters:
+            URI: '$missing'
+            SourcePluginName: yamlSource
+        - type: step
+          name: After in same section
+          slug: after-in-section
+          plugin: TextOutput
+          result: afterInSectionResult
+          parameters:
+            message: should not run
+    - type: step
+      name: After at root
+      slug: after-at-root
+      plugin: TextOutput
+      result: afterAtRootResult
+      parameters:
+        message: should not run
+"@
+        }
+
+        It 'throws out of Invoke-Forge when a step fails with onError: abort' {
+            { Invoke-Forge -FilePath $script:abortWorkflow } |
+                Should -Throw -ExpectedMessage '*Failing step aborting after 1 attempts*'
+        }
+
+        It 'runs no further steps, in the same section or later ones, after an abort' {
+            { Invoke-Forge -FilePath $script:abortWorkflow } | Should -Throw
+
+            [Variables]::GetInstance().HasKey('afterInSectionResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('afterAtRootResult') | Should -BeFalse
+        }
+    }
 }
