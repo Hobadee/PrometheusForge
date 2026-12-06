@@ -49,12 +49,8 @@ class AsanaCreateProject : AsanaTaskPluginBase {
         Gets information about the plugin
         #>
         return @{
-            name        = "AsanaCreateProject"
-            version     = "1.0.0"
-            description = "Creates an Asana project"
-            author      = "Eric Kincl"
-            license     = "AGPL-3.0-or-later"
-            url         = "https://github.com/Hobadee/PrometheusForge"
+            name    = "AsanaCreateProject"
+            version = "1.0.0"
         }
     }
 

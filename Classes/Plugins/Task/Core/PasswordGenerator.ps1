@@ -30,10 +30,6 @@ class PasswordGenerator : TaskPluginInterface {
         return @{
             name = "PasswordGenerator"
             version = "1.0.0"
-            description = "Generates a random password"
-            author = "Eric Kincl"
-            license = "AGPL-3.0-or-later"
-            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -180,4 +176,4 @@ class PasswordGenerator : TaskPluginInterface {
 }
 
 # Register the PasswordGenerator plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([PasswordGenerator], $true)
+[taskPluginRegistry]::GetInstance().RegisterPlugin([PasswordGenerator])

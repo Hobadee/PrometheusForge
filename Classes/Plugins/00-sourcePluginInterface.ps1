@@ -1,4 +1,4 @@
-class sourcePluginInterface {
+﻿class sourcePluginInterface {
     <#
     .SYNOPSIS
     Base class for source plugins that load configuration data from an external source.
@@ -196,33 +196,12 @@ class sourcePluginInterface {
         - Name: The name of the source plugin.
         - Version: The version of the source plugin.
 
-        SHOULD also return these keys, which Get-ForgeSourcePlugins displays:
-        - Description: A brief description of the source plugin.
-        - Author: The author of the source plugin.
-        - License: The license the source plugin is distributed under, ideally as an SPDX identifier (e.g. 'MIT').
-        - URL: Where to find the source plugin, such as its repository or documentation page.
-
-        MAY return additional keys.  The keys and values are up to the derived plugin.
+        MAY return additional keys such as Description, Author, etc.  The keys and values are up to the derived plugin.
 
         .OUTPUTS
         A hashtable containing metadata about the source plugin.
         #>
         throw [System.NotImplementedException]::new('PluginInfo must be implemented by derived source plugins')
-    }
-
-
-    static [void] Reset() {
-        <#
-        .SYNOPSIS
-        Optional hook to clear any static/shared state the source plugin owns.
-
-        .DESCRIPTION
-        Called by Reset-ForgeState -Plugins for every registered source plugin. The default
-        implementation does nothing; derived source plugins MAY define their own static Reset().
-
-        .NOTES
-        Optional. Must be safe to call repeatedly and when no state has been created yet.
-        #>
     }
 }
 

@@ -1,19 +1,2 @@
-# Normalize all text files to LF in the repo and in the working tree,
-# regardless of the client's core.autocrlf setting.
-* text=auto eol=lf
-
-# Binary assets (stored in Git LFS)
 *.png filter=lfs diff=lfs merge=lfs -text
 *.svg filter=lfs diff=lfs merge=lfs -text
-
-# Other binaries, in case any are added later
-*.jpg  binary
-*.jpeg binary
-*.gif  binary
-*.ico  binary
-*.zip  binary
-*.nupkg binary
-
-# Windows batch files need CRLF to run correctly
-*.bat text eol=crlf
-*.cmd text eol=crlf

@@ -19,7 +19,6 @@ class taskPluginRegistry {
 
     static [taskPluginRegistry] $Instance = $null  # Singleton object; Explicitly initialize to $null
     [System.Collections.Generic.Dictionary[string, [Type]]] $PluginRegistry  # List of registered plugins
-    [System.Collections.Generic.HashSet[string]] $ProtectedPlugins  # Names of plugins that need force to unregister
 
 
     # Hidden constructor to enforce singleton pattern
@@ -35,7 +34,6 @@ class taskPluginRegistry {
         No way of enforcing `private` constructor in PowerShell, but this is intended to be used only via GetInstance().
         #>
         $this.PluginRegistry = [System.Collections.Generic.Dictionary[string, [Type]]]::new()
-        $this.ProtectedPlugins = [System.Collections.Generic.HashSet[string]]::new()
     }
 
 
@@ -56,33 +54,7 @@ class taskPluginRegistry {
     }
 
 
-    static [void] Reset() {
-        <#
-        .SYNOPSIS
-        Clears the singleton instance, discarding every registered plugin.
-
-        .NOTES
-        Module-load-time state: built-in plugins register themselves when the module loads, so after
-        a Reset() they stay unregistered until they are registered again or the module is re-imported.
-        Intended for testing/debugging only; see Reset-ForgeState -PluginRegistries.
-        #>
-        [taskPluginRegistry]::Instance = $null
-    }
-
-
     [void]RegisterPlugin([Type] $pluginType) {
-        <#
-        .SYNOPSIS
-        Registers a new, unprotected plugin type with the task manager.
-
-        .DESCRIPTION
-        Same as RegisterPlugin($pluginType, $false).  See the two-argument overload.
-        #>
-        $this.RegisterPlugin($pluginType, $false)
-    }
-
-
-    [void]RegisterPlugin([Type] $pluginType, [bool] $protected) {
         <#
         .SYNOPSIS
         Registers a new plugin type with the task manager.
@@ -92,11 +64,6 @@ class taskPluginRegistry {
 
         .PARAMETER pluginType
         The type of the plugin to register. It must implement the taskPluginInterface.
-
-        .PARAMETER protected
-        Whether the plugin can only be unregistered with force (see UnregisterPlugin).  The built-in Core
-        plugins register themselves as protected.  Registering an already registered plugin again never
-        removes its protection.
 
         .EXAMPLE
         Call after your plugin to register it with the task manager:
@@ -117,9 +84,6 @@ class taskPluginRegistry {
         if ($this.PluginRegistry.ContainsKey($pluginName)) {
             $existingType = $this.PluginRegistry[$pluginName]
             if ($existingType -eq $pluginType) {
-                if ($protected) {
-                    [void] $this.ProtectedPlugins.Add($pluginName)
-                }
                 return
             }
 
@@ -129,73 +93,9 @@ class taskPluginRegistry {
         if($this.IsPluginValid($plugin)) {
             # Plugin is valid, continue with registration
             $this.PluginRegistry[$pluginName] = $pluginType
-            if ($protected) {
-                [void] $this.ProtectedPlugins.Add($pluginName)
-            }
         } else {
             throw [ArgumentException]::New("Plugin is not valid and cannot be registered.")
         }
-    }
-
-
-    [void]UnregisterPlugin([string] $pluginName) {
-        <#
-        .SYNOPSIS
-        Removes an unprotected plugin from the registry.
-
-        .DESCRIPTION
-        Same as UnregisterPlugin($pluginName, $false).  See the two-argument overload.
-        #>
-        $this.UnregisterPlugin($pluginName, $false)
-    }
-
-
-    [void]UnregisterPlugin([string] $pluginName, [bool] $force) {
-        <#
-        .SYNOPSIS
-        Removes a plugin from the registry.
-
-        .DESCRIPTION
-        Removes the plugin registered under the given name, so workflows can no longer use it.
-        A protected plugin (the built-in Core plugins) is only removed when $force is set; it comes back
-        when the module is re-imported.  Its protection is removed with it, so registering it again by
-        hand leaves it unprotected.
-
-        .PARAMETER pluginName
-        The registered name of the plugin to remove.
-
-        .PARAMETER force
-        Also removes a protected plugin.
-
-        .EXAMPLE
-        [taskPluginRegistry]::GetInstance().UnregisterPlugin('myPlugin')
-        #>
-
-        if ([string]::IsNullOrEmpty($pluginName)) {
-            throw [System.ArgumentNullException]::new('pluginName', 'Plugin name cannot be null or empty.')
-        }
-
-        if (-not $this.PluginRegistry.ContainsKey($pluginName)) {
-            throw [ArgumentException]::New("Plugin '$pluginName' not found in registry.")
-        }
-
-        if ($this.ProtectedPlugins.Contains($pluginName) -and -not $force) {
-            throw [System.InvalidOperationException]::new(
-                "Task plugin '$pluginName' is a protected built-in plugin and can only be unregistered with force."
-            )
-        }
-
-        [void] $this.PluginRegistry.Remove($pluginName)
-        [void] $this.ProtectedPlugins.Remove($pluginName)
-    }
-
-
-    [bool]IsProtected([string] $pluginName) {
-        <#
-        .SYNOPSIS
-        Returns whether the named plugin is protected, i.e. can only be unregistered with force.
-        #>
-        return $this.ProtectedPlugins.Contains($pluginName)
     }
 
 
@@ -287,9 +187,7 @@ class taskPluginRegistry {
         if (-not $me.PluginRegistry.ContainsKey($pluginName)) {
             throw [ArgumentException]::New("Plugin '$pluginName' not found in registry.")
         }
-        # Build from the registered Type rather than resolving the name as a class name, so plugins
-        # registered from outside the module (Register-ForgeTaskPlugin) can be constructed too.
-        $plugin = [Activator]::CreateInstance($me.PluginRegistry[$pluginName])
+        $plugin = [Activator]::CreateInstance($pluginName)
         $plugin.SetApi([ForgeApi]::new())
         return $plugin
     }

@@ -1,4 +1,4 @@
-class TemplateEngine {
+﻿class TemplateEngine {
     <#
     .SYNOPSIS
     Expands lightweight template tokens from Variables values.

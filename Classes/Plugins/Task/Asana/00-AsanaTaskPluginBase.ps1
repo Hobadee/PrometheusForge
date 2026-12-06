@@ -31,18 +31,6 @@ class AsanaTaskPluginBase : TaskPluginInterface {
         #>
     }
 
-    static [void] Reset() {
-        <#
-        .SYNOPSIS
-        Plugin reset hook (see TaskPluginInterface.Reset()); clears the shared [AsanaApiClient].
-
-        .NOTES
-        Defined here rather than on each concrete Asana plugin, so Reset-ForgeState -Plugins
-        invokes it only once for all of them.
-        #>
-        [AsanaApiClient]::Reset()
-    }
-
     [void] ValidateRichText([string]$fieldName, [string]$html, [string[]]$additionalAllowedTags) {
         <#
         .SYNOPSIS

@@ -1,7 +1,71 @@
 # TODO
-This document serves as a list of things that we need or want to be completed at some point.
-This has largely moved to GitHub issues, but some less well-defined items will live here for now.
-Additionally, this will still serve as a scratchpad on the local machine during heavier development.
+This document serves as a list of things that we need or want to be completed at some point.  Eventually this will move to GitHub issues or similar
+but during heavy dev it's helpful to have a scratchpad on the local machine.
+
+## Lazy Loading
+Switch everything to lazy loading.  Possibly split validation into 2 parts - light validation that is done at load-time, and deep validation done at runtime.
+
+Perhaps some way of validating before variables are expanded, since that's the
+main reason we can't validate at load right now?
+
+## Variable Checking
+Variable names MUST adhere to the same REGEX as slugs, otherwise we won't be able to resolve results.  Add appropriate checks and minimize code duplication.
+
+(Create a static "slug" class that does the check?)
+
+
+## Asana Task Plugin
+Later Asana plugin functions *MAY* need OAuth.  Investigate and implement if needed
+
+
+## StepTree Metrics
+StepTree should store it's metrics, (pass/fail minimum - maybe timing and other?) then pass itself as an object back upstream so we can generate a report at the end.
+
+
+## Logging Class
+Implemented the terminal-only MVP `Log` singleton and `LogLevel` enum. All `TextOutput` output now passes through the logger and is prefixed with its level. The logger can enable or disable terminal output; file and other sinks remain future work.
+
+Reason for being a singleton is that when writing files or other log locations, we want things to remain ordered properly, and only have a single file handle open if required.
+
+The logger should take configuration to be able to output to terminal, file, or other sinks.  (MVP will just be terminal output - we'll handle other outputs later)
+
+Possibly implement sinks as plugins?
+
+Create LogEntry class and store each entry there with timestamp, facility, message, trace, and other metrics, allowing us to replay, filter, or bulk flush logs to a sink later
+
+### Complicating issue:
+How do we set a log location?  We can make the plugin a singleton, but how is
+the config passed to it initally?  Passing via normal plugin config args has
+1 of 2 issues; Either you need to pass an idential config every time (even if
+just via templates) or you have the possibility that you add an earlier step
+before the config is initialized.
+
+Best bet is to probably store config in a variable, but this seems a little odd
+as well.  Think about this some.
+
+
+## Forge API permission settings
+Plugins should declare which `ForgeApi` categories they actually use (e.g. via a new `Apis`/`RequiredApis` key in `PluginInfo()`). Calls to an API category a plugin did not declare should fail (e.g. `ForgeApi` only populates/exposes declared sub-APIs, or each sub-API checks a declared-capabilities set before executing). Not implemented yet — `ForgeApi`/`ForgeVariableApi`/`ForgeConfigurationApi` currently grant full access to every injected plugin.
+
+
+## Step replacement overlays
+DONE - see `README.md` ("Insert vs. Overlay") for usage. Implemented via the `PendingOverlays`
+singleton + `StepTree.ApplyPendingOverlay()`, not the tree/action-registry split originally
+sketched here; section replacement (originally scoped out) ended up in scope too.
+
+
+## Step names
+To ensure name uniqueness, we could auto-build names based on
+hirearchy, so YAML authors don't need to worry about the entire project but
+rather just their section.
+
+This isn't a terrible idea, but would make result resolution extremely difficult
+We would likely need to go back to the old model of explicitely registering results
+which I want to avoid because a significant number of results need to be registered;
+better to auto-register everything and you can grab whenever
+
+This adds significant work for the YAML author to ensure no duplicates, but deal
+with it for now.
 
 
 ## Template late-binding
@@ -16,45 +80,11 @@ and not allowing any instances of early-binding.  Investigate.
 before processing begins)
 
 
-## Step conditionals (`when:`) - GitHub #20
-IMPLEMENTED for steps and sections on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
-("Conditional steps (`when:`)") and `Samples/Sample.Conditionals.yaml`.
-
-### How it works
-- `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; every `[StepBase]` (step or
-  section) gets one (`$item.condition`) at construction, so a non-string `when:` fails at load time.
-- `StepBase.checkConditionals()` checks tags first, then `$this.condition.ShouldRun()`.  Both must pass.  A tag-skipped
-  item's `when:` is never evaluated.  `[StepsTree]` calls it at `Process()` time, after `ApplyPendingOverlay()`, so it's
-  late-bound and an overlay's `when:` (step or section) is honored.  A section that fails skips its whole subtree.
-- `ShouldRun()` expands with `[TemplateEngine]::ExpandString()` and evaluates with `[scriptblock]::Create()`.  YAML is
-  trusted, so there's no injection hardening.
-
-### Decisions (resolved 2026-12-03)
-1. **Strict result:** the expression must output exactly one `[bool]`; anything else throws.
-2. **Errors are fatal:** parse errors, runtime errors (including `Write-Error`), and non-`[bool]` results throw
-   `[System.InvalidOperationException]` and stop the run.
-3. **Skips log at `Debug`** with the step name and rendered string.  No `skipped` status is recorded yet (#5 / #22).
-   A skipped step counts as success for its parent.
-4. **Empty values:** empty/whitespace before expansion (or no key) runs; non-empty before but empty after expansion
-   skips.
-5. **Non-string `when:` throws** `[System.ArgumentException]` at load time.
-6. **Truthiness of a bare string: still deferred.**  The strict rule means `when: '"{{ tagName }}"'` throws; today
-   that idiom needs `'"{{ tagName }}" -ne ""'`.
-
-### Follow-ups (not part of the first cut)
-- Tag-aware templating from the #20 comments: let `{{ tagName }}` resolve to the tag name when it isn't a variable,
-  and/or expose the run's include/exclude tags so `'"{{ tagName }}" -in {{ includeTags }}'`-style checks work.
-  Rendering arrays into a PowerShell expression needs its own design (current templater stringifies values), so keep
-  it separate.  Overlaps with #21 (Rethink include tags).
-- Booleans render as `True`/`False`, which forces the `${{ flag }}` workaround, and `${{ flag }}` with `flag` unset
-  renders as a bare `$`, which throws (fatal) rather than skipping.  Bites when checking the result of a step that was
-  itself skipped.  Docs currently steer users to `'"{{ flag }}" -eq "True"'`.  Worth revisiting with templater work.
-
 ## Advanced Templating system
 The project has a working MVP for variable substitution, but the remaining work is the broader runtime surface area that still needs deliberate design and coverage.
 
 Remaining scope:
-- ~~`when` expression templating/evaluation~~ (done for steps - see "Step conditionals (`when:`)" above)
+- `when` expression templating/evaluation
 - recursive expansion in nested parameter objects and arrays
 - templating for tags, plugin selection, retry settings, and file-loading scenarios
 - advanced template functions such as conditionals and loops
@@ -107,6 +137,22 @@ place here.
 This is a VERY LOW priority.
 
 
+## Place Finding
+Stretch goal - steps should be able to find where they are in the hirearchy,
+drilling down and getting a list of all parents.  This can help for nesting
+into their parent objects when doing something, for example, a child grabbing
+it's parents return ID and using that to nest itself when it creates itself in
+some external system.
+
+This is a VERY LOW priority.
+
+
+## User Plugin Registration
+Add a way of registering non-compiled plugins for end-users, so it's a TRUE plugin system.
+
+NOTE: Will need to test this!  I hope/suspect this will work, but it may not!
+
+
 ## Fix Conditional Tags
 IncludeTags should run IF AND ONLY IF the tag is included - skip run if tag is NOT included!
 If both include and exclude, still take priority variable
@@ -117,3 +163,58 @@ As noted elsewhere, conditionals and tags should move into [Step] objects and be
 each [StepTree] object should also contain a matching entry in [Steps].  We can then easily update conditionals/tags on inserts/overlays.
 
 Additionally we can store return information in the StepTree's [Step] object.  Not sure how we would best access this later, but we could!
+
+
+## Functions to get step return data
+Just like we will be able to pull the logs singleton after a run, we should be able to pull the [Steps] singleton after a run to get result data.
+
+Not sure the best interface for this.
+
+
+## Rethink include tags
+Current `tagsInclude`/`tagsExclude` behavior only excludes based on tags; it doesn't
+restrict a run to *only* tagged steps.
+
+Potentially: if any include tags are set, ONLY run a step if it includes that tag.
+
+This could skip a TON of things on accident (or on purpose) though - needs careful
+thought about the blast radius before changing default behavior.
+
+I keep thinking this incorrect in my head... Doing this effectively would require
+each item to have a include/exclude tag list, instead of a master include/exclude
+list, then you would simply add/remove tags during the run (potentially just as
+boolean variables) and each item would check against include/exclude.  Except this
+wouldn't work like we want it to either.
+
+Really we need dual-sided tags.  Both the run itself, and each item, should have
+include/exclude tags, as well as an independant set of tags that dictates the
+actions of the other.  This will require significant thought to properly design,
+as well as a rather large refactor in both code and YAML design.
+
+
+## Start-at-slug option
+Add an option to skip ahead until a specific slug is reached, e.g. `start-at-slug: step5`,
+so a run can resume partway through the tree instead of always starting from the top.
+
+This could have fallout with variables, as necessary return values may not be set.
+Likely leave this up to the user to resolve with CLI variables.
+
+
+# Cleanup Items
+
+## Test Coverage
+Human-verify all test coverage.  It was AI generated; hopefully we aren't validating failures, but we don't know until a human verifies all the tests.
+
+## Consistent throws/errors
+Ensure everything errors out or throws consistently.  For example, we shouldn't
+null return on invalid input in one place, but throw in another
+
+## Appropriate error handling
+Ensure everywhere that can throw, is either caught properly and handled
+elsewhere, or SHOULD fall through to a fatal user-facing error.
+
+
+# Known-Issues
+
+## Retries
+Bug in Abort/Retry/Fail code.  Abort doesn't actually abort the entire run.  (It should)

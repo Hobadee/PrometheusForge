@@ -303,6 +303,8 @@ Describe 'Plugin Registration - rejected types' {
     }
 }
 
+# GetPlugin() constructs plugins by looking their name up as a class name from inside the module, so these
+# tests use CurrentTime, a real module plugin, rather than the test-local mocks above.
 Describe 'Plugin Retrieval' {
     BeforeEach {
         [taskPluginRegistry]::Instance = $null
@@ -318,12 +320,6 @@ Describe 'Plugin Retrieval' {
 
             $first | Should -BeOfType ([CurrentTime])
             [object]::ReferenceEquals($first, $second) | Should -BeFalse
-        }
-
-        It 'Should construct a plugin whose class is defined outside the module' {
-            $registry.RegisterPlugin([MockValidPlugin])
-
-            [taskPluginRegistry]::GetPlugin('MockValidPlugin') | Should -BeOfType ([MockValidPlugin])
         }
 
         It 'Should inject a ForgeApi into the returned plugin' {
@@ -378,79 +374,6 @@ Describe 'Plugin Retrieval' {
             $names.Count | Should -Be 2
             $names | Should -Contain 'MockValidPlugin'
             $names | Should -Contain 'AnotherMockPlugin'
-        }
-    }
-}
-
-Describe 'Plugin Removal' {
-    BeforeEach {
-        [taskPluginRegistry]::Instance = $null
-        $registry = [taskPluginRegistry]::GetInstance()
-        $registry.RegisterPlugin([MockValidPlugin])
-        $registry.RegisterPlugin([AnotherMockPlugin])
-    }
-
-    Context 'UnregisterPlugin' {
-        It 'Should remove only the named plugin' {
-            $registry.UnregisterPlugin('MockValidPlugin')
-
-            $registry.PluginRegistry.ContainsKey('MockValidPlugin') | Should -BeFalse
-            $registry.PluginRegistry.ContainsKey('AnotherMockPlugin') | Should -BeTrue
-        }
-
-        It 'Should throw ArgumentException for a name that is not registered' {
-            $exceptionType = [ArgumentException]
-
-            { $registry.UnregisterPlugin('NotRegistered') } | Should -Throw -ExceptionType $exceptionType
-        }
-
-        It 'Should throw ArgumentNullException for an empty name' {
-            $exceptionType = [System.ArgumentNullException]
-
-            { $registry.UnregisterPlugin('') } | Should -Throw -ExceptionType $exceptionType
-        }
-    }
-
-    Context 'Protected plugins' {
-        It 'Should not protect plugins registered without the flag' {
-            $registry.IsProtected('MockValidPlugin') | Should -BeFalse
-        }
-
-        It 'Should protect a plugin registered with the flag' {
-            $registry.RegisterPlugin([CurrentTime], $true)
-
-            $registry.IsProtected('CurrentTime') | Should -BeTrue
-        }
-
-        It 'Should protect an already registered plugin registered again with the flag' {
-            $registry.RegisterPlugin([MockValidPlugin], $true)
-
-            $registry.IsProtected('MockValidPlugin') | Should -BeTrue
-        }
-
-        It 'Should keep protection when a protected plugin is registered again without the flag' {
-            $registry.RegisterPlugin([CurrentTime], $true)
-            $registry.RegisterPlugin([CurrentTime])
-
-            $registry.IsProtected('CurrentTime') | Should -BeTrue
-        }
-
-        It 'Should refuse to unregister a protected plugin without force' {
-            $registry.RegisterPlugin([CurrentTime], $true)
-            $exceptionType = [System.InvalidOperationException]
-
-            { $registry.UnregisterPlugin('CurrentTime') } | Should -Throw -ExceptionType $exceptionType
-            { $registry.UnregisterPlugin('CurrentTime', $false) } | Should -Throw -ExceptionType $exceptionType
-            $registry.PluginRegistry.ContainsKey('CurrentTime') | Should -BeTrue
-        }
-
-        It 'Should unregister a protected plugin with force, removing its protection' {
-            $registry.RegisterPlugin([CurrentTime], $true)
-
-            $registry.UnregisterPlugin('CurrentTime', $true)
-
-            $registry.PluginRegistry.ContainsKey('CurrentTime') | Should -BeFalse
-            $registry.IsProtected('CurrentTime') | Should -BeFalse
         }
     }
 }

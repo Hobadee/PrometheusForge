@@ -6,7 +6,7 @@ BeforeAll {
 
     function New-TestStep {
         param([string] $Slug = 'step-a')
-        return [StepItem]::new(@{
+        return [Step]::new(@{
             type       = 'step'
             name       = "Step $Slug"
             slug       = $Slug
@@ -62,21 +62,6 @@ Describe 'Steps' {
 
             $exceptionType = [System.ArgumentException]
             { $steps.Add((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType
-        }
-
-        It 'stores a section by slug' {
-            $section = [StepSection]::new(@{ type = 'section'; slug = 'section-a' })
-            [Steps]::GetInstance().Add($section)
-
-            [Steps]::GetInstance().Get('section-a') | Should -Be $section
-        }
-
-        It 'throws when a section reuses a step''s slug' {
-            $steps = [Steps]::GetInstance()
-            $steps.Add((New-TestStep 'shared'))
-
-            $exceptionType = [System.ArgumentException]
-            { $steps.Add([StepSection]::new(@{ type = 'section'; slug = 'shared' })) } | Should -Throw -ExceptionType $exceptionType
         }
     }
 

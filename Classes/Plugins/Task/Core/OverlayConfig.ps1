@@ -15,7 +15,7 @@ class OverlayConfig : TaskPluginInterface {
 
     Unlike ImportConfig (which INSERTS the loaded root as a new child of the current step), this
     plugin treats the loaded root as a set of REPLACEMENTS: each entry must carry its own `slug`
-    and replaces whatever currently occupies that slug the next time a StepsTree node with a
+    and replaces whatever currently occupies that slug the next time a StepTree node with a
     matching slug is processed - it is never inserted as a child of the current step, and it is
     never required to be a descendant of it either; like a CLI overlay file, it can target any
     slug anywhere in the tree.
@@ -42,10 +42,6 @@ class OverlayConfig : TaskPluginInterface {
         return @{
             name = "OverlayConfig"
             version = "1.0.0"
-            description = "Loads a configuration file through a source plugin and queues it as overlays"
-            author = "Eric Kincl"
-            license = "AGPL-3.0-or-later"
-            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -76,7 +72,7 @@ class OverlayConfig : TaskPluginInterface {
             throw [System.InvalidOperationException]::new("OverlayConfig requires an Api to be set via SetApi() before Execute() is called.")
         }
 
-        # No re-templating needed here: StepItem.InitializePlugin() already expands top-level string
+        # No re-templating needed here: Step.InitializePlugin() already expands top-level string
         # parameters (including deferred/lazy-bound plugins) before SetParameters() is called.
         $sourcePluginName = [string]$this.parameters.SourcePluginName
         $uri = [string]$this.parameters.URI
@@ -110,4 +106,4 @@ class OverlayConfig : TaskPluginInterface {
 }
 
 # Register the OverlayConfig plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([OverlayConfig], $true)
+[taskPluginRegistry]::GetInstance().RegisterPlugin([OverlayConfig])

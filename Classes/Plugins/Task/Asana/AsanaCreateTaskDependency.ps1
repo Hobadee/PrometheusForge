@@ -37,10 +37,6 @@ class AsanaCreateTaskDependency : AsanaTaskPluginBase {
         return @{
             name = "AsanaCreateTaskDependency"
             version = "1.0.0"
-            description = "Links Asana tasks as predecessors or successors of a task"
-            author = "Eric Kincl"
-            license = "AGPL-3.0-or-later"
-            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 

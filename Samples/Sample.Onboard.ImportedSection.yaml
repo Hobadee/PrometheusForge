@@ -7,25 +7,9 @@ root:
   name: Imported Sample Section
   slug: imported-sample-section
   items:
-    - type: section
-      name: Imported Sample Subsection
-      slug: imported-sample-subsection
-      items:
-        - type: step
-          name: Imported Sample Step
-          slug: imported-sample-step
-          plugin: TextOutput
-          parameters:
-            message: Imported workflow content for {{ fullName }} - FROM Sample.Onboard.ImportedSection.yaml
-        - type: step
-          name: Imported Sample Step 2
-          slug: imported-sample-step-2
-          plugin: TextOutput
-          parameters:
-            message: Imported workflow content 2 for {{ fullName }} - FROM Sample.Onboard.ImportedSection.yaml
     - type: step
       name: Imported welcome message
       slug: imported-welcome-message
       plugin: TextOutput
       parameters:
-        message: Imported workflow content root for {{ fullName }} - FROM Sample.Onboard.ImportedSection.yaml
+        message: Imported workflow content for {{ fullName }} - FROM Sample.Onboard.ImportedSection.yaml

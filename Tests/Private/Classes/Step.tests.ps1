@@ -46,7 +46,7 @@ class ThrowingToString {
     }
 }
 
-Describe 'StepItem' {
+Describe 'Step' {
     BeforeAll {
         # Other test files reset the plugin registry singleton; make sure the plugins these tests rely on exist.
         $registry = [taskPluginRegistry]::GetInstance()
@@ -70,7 +70,7 @@ Describe 'StepItem' {
         function New-ScriptedStep {
             # Builds a step whose plugin is swapped for a ScriptedTaskPlugin after construction.
             param([hashtable] $Override = @{}, [object[]] $Results, [switch] $ThrowOnRun)
-            $step = [StepItem]::new((New-StepConfig $Override))
+            $step = [Step]::new((New-StepConfig $Override))
             $plugin = [ScriptedTaskPlugin]::new()
             $plugin.Results = $Results
             $plugin.ThrowOnRun = $ThrowOnRun.IsPresent
@@ -94,7 +94,7 @@ Describe 'StepItem' {
     Context 'Constructor' {
         It 'stores the name, slug and config and binds the plugin immediately' {
             $config = New-StepConfig
-            $step = [StepItem]::new($config)
+            $step = [Step]::new($config)
 
             $step.name | Should -Be 'Test step'
             $step.slug | Should -Be 'test-step'
@@ -107,7 +107,7 @@ Describe 'StepItem' {
             $config = New-StepConfig
             $config.Remove('name')
 
-            [StepItem]::new($config).name | Should -BeNullOrEmpty
+            [Step]::new($config).name | Should -BeNullOrEmpty
         }
 
         It 'rejects an invalid slug: <Description>' -ForEach @(
@@ -120,81 +120,22 @@ Describe 'StepItem' {
             $config = New-StepConfig @{ slug = $Slug }
             $exceptionType = [System.ArgumentException]
 
-            { [StepItem]::new($config) } | Should -Throw -ExceptionType $exceptionType
+            { [Step]::new($config) } | Should -Throw -ExceptionType $exceptionType
         }
 
         It 'accepts a step without parameters when the plugin does not need any' {
             $config = New-StepConfig @{ plugin = 'CurrentTime' }
             $config.Remove('parameters')
 
-            $step = [StepItem]::new($config)
+            $step = [Step]::new($config)
 
             $step.plugin | Should -BeOfType ([CurrentTime])
         }
 
         It 'defers plugin binding when defer_binding is true' {
-            $step = [StepItem]::new((New-StepConfig @{ defer_binding = $true }))
+            $step = [Step]::new((New-StepConfig @{ defer_binding = $true }))
 
             $step.plugin | Should -BeNullOrEmpty
-        }
-    }
-
-    Context 'Condition' {
-        It 'gets an empty condition when no when is configured' {
-            $step = [StepItem]::new((New-StepConfig))
-
-            $step.condition | Should -BeOfType ([StepCondition])
-            $step.condition.IsEmpty() | Should -BeTrue
-        }
-
-        It 'stores the raw, unexpanded when expression' {
-            $step = [StepItem]::new((New-StepConfig @{ when = '"{{ dept }}" -eq "Sales"' }))
-
-            $step.condition.Expression | Should -Be '"{{ dept }}" -eq "Sales"'
-        }
-
-        It 'uses the step name as the condition owner' {
-            $step = [StepItem]::new((New-StepConfig @{ when = '$true' }))
-
-            $step.condition.Owner | Should -Be 'Test step'
-        }
-
-        It 'falls back to the slug as the condition owner when there is no name' {
-            $config = New-StepConfig @{ when = '$true' }
-            $config.Remove('name')
-
-            [StepItem]::new($config).condition.Owner | Should -Be 'test-step'
-        }
-
-        It 'reads when from a pscustomobject config' {
-            $config = [pscustomobject](New-StepConfig @{ when = '$false' })
-
-            [StepItem]::new($config).condition.Expression | Should -Be '$false'
-        }
-
-        It 'throws at construction when when is not a string: <Description>' -ForEach @(
-            @{ Description = 'bool'; When = $true }
-            @{ Description = 'int'; When = 5 }
-            @{ Description = 'hashtable'; When = @{ var = $null } }
-        ) {
-            $config = New-StepConfig @{ when = $When }
-            $exceptionType = [System.ArgumentException]
-
-            { [StepItem]::new($config) } | Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*Step 'Test step'*"
-        }
-
-        It 'does not evaluate the condition at construction' {
-            # Would throw if evaluated; construction must not touch it.
-            $step = [StepItem]::new((New-StepConfig @{ when = 'throw "evaluated too early"' }))
-
-            $step.condition.Expression | Should -Be 'throw "evaluated too early"'
-        }
-
-        It 'checks when before binding the plugin' {
-            # Plugin is not registered, so binding would throw a different error; the when error must win.
-            $config = New-StepConfig @{ when = $true; plugin = 'NoSuchPlugin' }
-
-            { [StepItem]::new($config) } | Should -Throw -ExpectedMessage "*'when' must be a string*"
         }
     }
 
@@ -204,26 +145,26 @@ Describe 'StepItem' {
             $config.Remove('plugin')
             $exceptionType = [System.ArgumentException]
 
-            { [StepItem]::new($config) } | Should -Throw -ExceptionType $exceptionType
+            { [Step]::new($config) } | Should -Throw -ExceptionType $exceptionType
         }
 
         It 'throws when the plugin name is not a string' {
             $config = New-StepConfig @{ plugin = 42 }
             $exceptionType = [System.ArgumentException]
 
-            { [StepItem]::new($config) } | Should -Throw -ExceptionType $exceptionType
+            { [Step]::new($config) } | Should -Throw -ExceptionType $exceptionType
         }
 
         It 'throws when the plugin is not registered' {
             $config = New-StepConfig @{ plugin = 'NoSuchPlugin' }
 
-            { [StepItem]::new($config) } | Should -Throw "*NoSuchPlugin*"
+            { [Step]::new($config) } | Should -Throw "*NoSuchPlugin*"
         }
 
         It 'expands templates in the plugin name' {
             [Variables]::GetInstance().Set('pluginName', 'CurrentTime')
 
-            $step = [StepItem]::new((New-StepConfig @{ plugin = '{{ pluginName }}' }))
+            $step = [Step]::new((New-StepConfig @{ plugin = '{{ pluginName }}' }))
 
             $step.plugin | Should -BeOfType ([CurrentTime])
             $step.config.plugin | Should -Be 'CurrentTime'
@@ -232,14 +173,14 @@ Describe 'StepItem' {
         It 'wraps failures expanding the plugin name' {
             [Variables]::GetInstance().Set('unrenderable', [ThrowingToString]::new())
 
-            { [StepItem]::new((New-StepConfig @{ plugin = '{{ unrenderable }}' })) } |
+            { [Step]::new((New-StepConfig @{ plugin = '{{ unrenderable }}' })) } |
                 Should -Throw '*Failed to set plugin name*'
         }
 
         It 'expands templates in top-level parameters' {
             [Variables]::GetInstance().Set('who', 'Ada')
 
-            $step = [StepItem]::new((New-StepConfig @{ parameters = @{ message = 'Hello {{ who }}'; level = 'Trace' } }))
+            $step = [Step]::new((New-StepConfig @{ parameters = @{ message = 'Hello {{ who }}'; level = 'Trace' } }))
 
             $step.plugin.parameters.message | Should -Be 'Hello Ada'
         }
@@ -247,20 +188,20 @@ Describe 'StepItem' {
         It 'wraps plugin parameter validation failures' {
             $config = New-StepConfig @{ plugin = 'PasswordGenerator'; parameters = @{ length = 0 } }
 
-            { [StepItem]::new($config) } | Should -Throw '*Failed to set parameters for plugin PasswordGenerator*'
+            { [Step]::new($config) } | Should -Throw '*Failed to set parameters for plugin PasswordGenerator*'
         }
     }
 
     Context 'IsProcessed / GetResult' {
         It 'is not processed and has no result before running' {
-            $step = [StepItem]::new((New-StepConfig))
+            $step = [Step]::new((New-StepConfig))
 
             $step.IsProcessed() | Should -BeFalse
             $step.GetResult() | Should -BeNullOrEmpty
         }
 
         It 'is processed and exposes its result after running' {
-            $step = [StepItem]::new((New-StepConfig))
+            $step = [Step]::new((New-StepConfig))
             $step.Process() | Should -BeTrue
 
             $step.IsProcessed() | Should -BeTrue
@@ -379,7 +320,7 @@ Describe 'StepItem' {
 
         It 'binds a deferred plugin at execution time' {
             [Variables]::GetInstance().Set('late', 'bound value')
-            $step = [StepItem]::new((New-StepConfig @{
+            $step = [Step]::new((New-StepConfig @{
                 defer_binding = $true
                 result        = 'lateResult'
                 parameters    = @{ message = '{{ late }}'; level = 'Trace' }

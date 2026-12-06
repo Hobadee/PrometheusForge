@@ -29,10 +29,6 @@ class RegisterVariable : TaskPluginInterface {
         return @{
             name = "RegisterVariable"
             version = "1.0.0"
-            description = "Registers a workflow variable"
-            author = "Eric Kincl"
-            license = "AGPL-3.0-or-later"
-            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -71,4 +67,4 @@ class RegisterVariable : TaskPluginInterface {
 }
 
 # Register the RegisterVariable plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([RegisterVariable], $true)
+[taskPluginRegistry]::GetInstance().RegisterPlugin([RegisterVariable])

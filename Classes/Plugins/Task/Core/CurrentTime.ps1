@@ -28,10 +28,6 @@ class CurrentTime : TaskPluginInterface {
         return @{
             name = "CurrentTime"
             version = "1.0.0"
-            description = "Returns the current date and time"
-            author = "Eric Kincl"
-            license = "AGPL-3.0-or-later"
-            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -66,4 +62,4 @@ class CurrentTime : TaskPluginInterface {
 }
 
 # Register the CurrentTime plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([CurrentTime], $true)
+[taskPluginRegistry]::GetInstance().RegisterPlugin([CurrentTime])

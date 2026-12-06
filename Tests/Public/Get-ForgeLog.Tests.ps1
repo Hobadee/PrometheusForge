@@ -183,7 +183,7 @@ variables:
             # The run used the default terminal level (Warning), so its Trace entries were never shown.
             Get-ForgeLogs -Print
 
-            $script:writer.ToString() | Should -Match '\[TRACE\] (\[\S+\] )?Completed successfully'
+            $script:writer.ToString() | Should -Match '\[TRACE\] Completed successfully'
         }
 
         It 'returns nothing with -Print' {

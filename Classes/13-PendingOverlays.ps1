@@ -6,22 +6,22 @@ class PendingOverlays {
 
     .DESCRIPTION
     ForgeConfigurationApi.RequestOverlay() queues the caller's raw config here as-is.
-    StepsTree.ApplyPendingOverlay() checks this store for its own slug at the start of every
+    StepTree.ApplyPendingOverlay() checks this store for its own slug at the start of every
     Process() call, so an overlay requested by any previously-processed step is applied
     wherever - and whenever - in the tree a node with a matching slug is next visited, not
     only to children of the requesting step.
 
-    Construction of the actual [StepItem]/[StepsTree] replacement is deliberately left to
-    StepsTree.ApplyPendingOverlay() rather than done here or in RequestOverlay(): an overlay
+    Construction of the actual [Step]/[StepTree] replacement is deliberately left to
+    StepTree.ApplyPendingOverlay() rather than done here or in RequestOverlay(): an overlay
     commonly reuses slugs still held by the subtree it's replacing (e.g. "keep this child,
-    just change its parameters"), and building a [StepsTree] eagerly would collide with those
-    still-registered slugs. StepsTree.ApplyPendingOverlay() unregisters the old subtree via
-    StepsTree.Remove() first, then builds the replacement against clean slugs.
+    just change its parameters"), and building a [StepTree] eagerly would collide with those
+    still-registered slugs. StepTree.ApplyPendingOverlay() unregisters the old subtree via
+    StepTree.Remove() first, then builds the replacement against clean slugs.
 
     Because plugin instances (and their ForgeApi/ForgeConfigurationApi) are constructed fresh
     per Step (see taskPluginRegistry.GetPlugin()), this store has to live independently of any
     single plugin instance so that an overlay requested by one step's plugin is visible to
-    every StepsTree node in the run.
+    every StepTree node in the run.
 
     .NOTES
     This class is intended to be used as a singleton. Access via [PendingOverlays]::GetInstance().
@@ -54,7 +54,7 @@ class PendingOverlays {
     [void] Request([string] $slug, [object] $config) {
         <#
         .SYNOPSIS
-        Queues config to replace whatever currently occupies the StepsTree location with the
+        Queues config to replace whatever currently occupies the StepTree location with the
         given slug, the next time a node with that slug is processed.
 
         .PARAMETER slug
@@ -62,8 +62,8 @@ class PendingOverlays {
 
         .PARAMETER config
         The raw step/section configuration to apply, in the same shape accepted by
-        [StepsTree]::new(). Not constructed into a [StepItem]/[StepsTree] until it is drained and
-        applied by StepsTree.ApplyPendingOverlay().
+        [StepTree]::new(). Not constructed into a [Step]/[StepTree] until it is drained and
+        applied by StepTree.ApplyPendingOverlay().
 
         .NOTES
         If a pending overlay already exists for slug, it is overwritten and a warning is
@@ -77,7 +77,7 @@ class PendingOverlays {
         }
 
         if ($this.Overlays.ContainsKey($slug)) {
-            [Log]::Warning("A pending overlay for slug '$slug' was never applied and is being replaced by a newer request. Only the most recently requested overlay for a given slug is kept.", "[PendingOverlays]::Request()")
+            [Log]::Warning("[PendingOverlays]::Request() - A pending overlay for slug '$slug' was never applied and is being replaced by a newer request. Only the most recently requested overlay for a given slug is kept.")
         }
 
         $this.Overlays[$slug] = $config

@@ -12,7 +12,7 @@ BeforeAll {
 
     function New-TestStep {
         param([string] $Slug = 'step-a')
-        return [StepItem]::new(@{
+        return [Step]::new(@{
                 type       = 'step'
                 name       = "Step $Slug"
                 slug       = $Slug
