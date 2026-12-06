@@ -148,15 +148,15 @@ location. Because it runs at execution time like any other step, it can be condi
 [Insert vs. Overlay](README.md#insert-vs-overlay) in the README.
 
 If the loaded document has a top-level `variables` block, those variables are set first. The document's `root` (or the
-whole document, when there is no `root`) is then inserted. A bare list of items, or a single `type: step`, is wrapped
-in a synthetic section automatically.
+whole document, when there is no `root`) is then inserted. A bare list of items is inserted item by item, so each one
+becomes its own child; nothing is wrapped, and every inserted step or section keeps its own slug.
 
 | Parameter | Required | Type | Description |
 | --- | --- | --- | --- |
 | `URI` | Yes | string | The path or location the source plugin should load. |
 | `SourcePluginName` | Yes | string | The source plugin used to load it, for example `yamlSource` (see [SOURCE_PLUGINS.md](SOURCE_PLUGINS.md)). |
 
-**Returns:** `@{ uri; sourcePlugin; insertedName }`.
+**Returns:** `@{ uri; sourcePlugin; insertedSlugs }`.
 
 ```yaml
 - type: step

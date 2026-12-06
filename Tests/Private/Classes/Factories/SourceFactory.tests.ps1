@@ -89,12 +89,12 @@ root:
 '@
         }
 
-        It 'returns a StepTree built from the loaded root' {
+        It 'returns a StepsTree built from the loaded root' {
             $tree = [SourceFactory]::Create((New-SourceConfig $script:sectionUri))
 
-            ($tree -is [StepTree]) | Should -BeTrue
+            ($tree -is [StepsTree]) | Should -BeTrue
             $tree.slug | Should -Be 'imported-root'
-            $tree.name | Should -Be 'Imported root'
+            $tree.GetItem().name | Should -Be 'Imported root'
             $tree.Count() | Should -Be 1
             [Steps]::GetInstance().Exists('greet') | Should -BeTrue
         }
@@ -137,7 +137,7 @@ root:
 
             $tree = [SourceFactory]::Create((New-SourceConfig $uri @{ name = 'My import'; slug = 'my-import' }))
 
-            $tree.name | Should -Be 'My import'
+            $tree.GetItem().name | Should -Be 'My import'
             $tree.slug | Should -Be 'my-import'
             $tree.Count() | Should -Be 2
             [Steps]::GetInstance().Exists('first') | Should -BeTrue
@@ -158,7 +158,7 @@ root:
 
             $tree = [SourceFactory]::Create((New-SourceConfig $uri))
 
-            $tree.name | Should -Be 'Imported section'
+            $tree.GetItem().name | Should -Be 'Imported section'
             $tree.slug | Should -Be 'imported-section'
             $tree.Count() | Should -Be 2
         }
@@ -177,11 +177,11 @@ root:
 
             $tree = [SourceFactory]::Create((New-SourceConfig $uri @{ name = 42; slug = 7 }))
 
-            $tree.name | Should -Be 'Imported section'
+            $tree.GetItem().name | Should -Be 'Imported section'
             $tree.slug | Should -Be 'imported-section'
         }
 
-        It 'wraps a single step in a section named after the step' {
+        It 'returns a single step as its own node, without a wrapper section' {
             $uri = New-SourceFile 'step.yaml' @'
 version: 1.0
 root:
@@ -196,13 +196,13 @@ root:
 
             $tree = [SourceFactory]::Create((New-SourceConfig $uri))
 
-            $tree.name | Should -Be 'Lone step'
+            $tree.GetItem().name | Should -Be 'Lone step'
             $tree.slug | Should -Be 'lone-step'
-            $tree.Count() | Should -Be 1
-            [Steps]::GetInstance().Exists('lone-step') | Should -BeTrue
+            $tree.GetItem() -is [StepItem] | Should -BeTrue
+            $tree.Count() | Should -Be 0
         }
 
-        It 'falls back to a default name and slug when the wrapped step has neither' {
+        It 'throws when the single step has no slug' {
             $uri = New-SourceFile 'step-anonymous.yaml' @'
 version: 1.0
 root:
@@ -213,7 +213,6 @@ root:
     level: Trace
 '@
 
-            # The wrapper section gets the defaults; the step inside still needs a valid slug of its own.
             $exceptionType = [System.ArgumentException]
             { [SourceFactory]::Create((New-SourceConfig $uri)) } | Should -Throw -ExceptionType $exceptionType
         }

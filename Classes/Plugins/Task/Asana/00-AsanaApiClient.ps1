@@ -18,8 +18,8 @@ class AsanaApiClient {
     - Plugin.Asana.Username OAuth username (reserved; not implemented, takes precedence once it is)
 
     .NOTES
-    Run-scoped singleton: holds credentials for the current Invoke-Forge run, so it is reset
-    via Reset-ForgeState.ps1 between runs (see [AsanaApiClient]::Reset()).
+    Holds credentials for the current Invoke-Forge run. Cleared by [AsanaApiClient]::Reset(), which
+    is exposed through the AsanaTaskPluginBase.Reset() plugin hook (Reset-ForgeState -Plugins).
     #>
 
     static [AsanaApiClient] $Instance = $null  # Singleton object; Explicitly initialize to $null
@@ -64,8 +64,7 @@ class AsanaApiClient {
 
         .DESCRIPTION
         Clears the singleton instance, forcing GetInstance() to create a new one on the next
-        call. Wired into Reset-ForgeState.ps1 so credentials don't leak between Invoke-Forge
-        calls in the same session.
+        call. Called by AsanaTaskPluginBase.Reset(), the hook Reset-ForgeState -Plugins invokes.
         #>
 
         # If OAuth is in use, we should attempt to invalidate the bearer token

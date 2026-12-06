@@ -1,4 +1,4 @@
-﻿function Invoke-Forge {
+function Invoke-Forge {
     <#
     .SYNOPSIS
     Loads and executes a lifecycle checklist from a YAML file.
@@ -18,7 +18,7 @@
     `root` (a single step/section config, or a list of them) - to queue step/section
     overlays instead of/in addition to `variables`; an overlay's `root` never runs as its
     own tree. Each entry is queued as a ForgeConfigurationApi overlay targeting its own
-    `slug`, and is applied the next time a StepTree node with that slug is processed - the
+    `slug`, and is applied the next time a StepsTree node with that slug is processed - the
     same mechanism plugins use via Api.Configuration.RequestOverlay(). A later overlay file's
     entry wins when two target the same slug.
 
@@ -119,9 +119,9 @@
     [Log]::Debug("Running with Include Tags: $($configuration.GetIncludeTags())")
     [Log]::Debug("Running with Exclude Tags: $($configuration.GetExcludeTags())")
 
-    $stepTree = [StepTree]::new($itemConfig)
+    $stepTree = [StepsTree]::new($itemConfig)
 
-    # Queue overlay-requested step/section overlays now that the root StepTree exists (so
+    # Queue overlay-requested step/section overlays now that the root StepsTree exists (so
     # their target slugs are registered) but before Process() starts walking it, so every
     # overlay is pending from the very first node visited.
     if ($pendingOverlays.Count -gt 0) {

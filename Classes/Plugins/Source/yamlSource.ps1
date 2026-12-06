@@ -26,6 +26,8 @@ class yamlSource : sourcePluginInterface {
             Version = '1.0.0'
             Description = 'Loads configuration data from YAML files'
             Author = 'Eric Kincl'
+            License = 'AGPL-3.0-or-later'
+            URL = 'https://github.com/Hobadee/PrometheusForge'
         }
     }
 
@@ -82,4 +84,4 @@ class yamlSource : sourcePluginInterface {
     }
 }
 
-[sourcePluginRegistry]::GetInstance().RegisterPlugin([yamlSource])
+[sourcePluginRegistry]::GetInstance().RegisterPlugin([yamlSource], $true)

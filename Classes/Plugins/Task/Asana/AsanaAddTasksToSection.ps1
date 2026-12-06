@@ -19,8 +19,12 @@ class AsanaAddTasksToSection : AsanaTaskPluginBase {
 
     static [hashtable] PluginInfo() {
         return @{
-            name    = 'AsanaAddTasksToSection'
-            version = '1.0.0'
+            name        = 'AsanaAddTasksToSection'
+            version     = '1.0.0'
+            description = 'Adds Asana tasks to a project section'
+            author      = 'Eric Kincl'
+            license     = 'AGPL-3.0-or-later'
+            url         = 'https://github.com/Hobadee/PrometheusForge'
         }
     }
 

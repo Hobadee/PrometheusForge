@@ -1,4 +1,4 @@
-﻿class Variables {
+class Variables {
     <#
     .SYNOPSIS
     Singleton class to store global Variables information for the workflow run
