@@ -1,4 +1,4 @@
-﻿function Invoke-Forge {
+function Invoke-Forge {
     <#
     .SYNOPSIS
     Loads and executes a lifecycle checklist from a YAML file.
