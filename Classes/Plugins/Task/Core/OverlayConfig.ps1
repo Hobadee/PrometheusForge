@@ -42,6 +42,10 @@ class OverlayConfig : TaskPluginInterface {
         return @{
             name = "OverlayConfig"
             version = "1.0.0"
+            description = "Loads a configuration file through a source plugin and queues it as overlays"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -106,4 +110,4 @@ class OverlayConfig : TaskPluginInterface {
 }
 
 # Register the OverlayConfig plugin with the task plugin system
-[taskPluginRegistry]::GetInstance().RegisterPlugin([OverlayConfig])
+[taskPluginRegistry]::GetInstance().RegisterPlugin([OverlayConfig], $true)

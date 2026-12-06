@@ -96,7 +96,7 @@ root:
 
         It 'returns nothing for a step that exists but has not run' {
             [Steps]::Reset()
-            $step = [Step]::new(@{ slug = 'pending-step'; name = 'Pending'; defer_binding = $true })
+            $step = [StepFactory]::Create(@{ type = 'step'; slug = 'pending-step'; name = 'Pending'; defer_binding = $true })
             [Steps]::GetInstance().Add($step)
 
             @(Get-ForgeStepResults -Slug 'pending-step').Count | Should -Be 0

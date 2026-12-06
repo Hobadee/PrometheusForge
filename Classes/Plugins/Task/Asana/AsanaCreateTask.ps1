@@ -64,6 +64,10 @@ class AsanaCreateTask : AsanaTaskPluginBase {
         return @{
             name = "AsanaCreateTask"
             version = "1.0.0"
+            description = "Creates an Asana task"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 

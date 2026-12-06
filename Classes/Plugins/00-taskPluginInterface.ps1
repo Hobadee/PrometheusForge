@@ -235,7 +235,10 @@ class TaskPluginInterface {
         The following are recommended keys:
         - Description: A brief description of the plugin (string)
         - Author: The author of the plugin (string)
-        - License: The license under which the plugin is distributed (string)
+        - License: The license under which the plugin is distributed, ideally as an SPDX identifier such as 'MIT' (string)
+        - URL: Where to find the plugin, such as its repository or documentation page (string)
+
+        Get-ForgeTaskPlugins displays Name, Version, Author, License and Description, and also returns URL.
         #>
         throw [System.NotImplementedException]::new("PluginInfo method must be implemented by derived plugin")
     }
