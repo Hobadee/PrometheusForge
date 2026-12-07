@@ -94,12 +94,28 @@ Steps and sections are registered the same way, so:
 - **Both can be tagged**, and tag include/exclude rules apply to both. Skipping a section skips
   everything under it.
 - **Both have results.** A section's result is recorded once its children have run:
-  `success` (true when no direct child failed), `total`, `succeeded` and `failed` (counts of direct
-  children). Read it with `{{ step.<sectionSlug>.success }}`, or store it with `result:` just like a
-  step.
+  `success` (true when no direct child failed), `total` (direct children that ran), `succeeded`,
+  `failed` and `skipped` (counts of direct children). Read it with `{{ step.<sectionSlug>.success }}`,
+  or store it with `result:` just like a step.
 
-Known limitation: a step or section skipped by its tags records no result, so it does not count as
-processed ([#28](https://github.com/Hobadee/PrometheusForge/issues/28)).
+### Results
+
+Every step and section has one result object. It is what `{{ step.<slug> }}` reads, what a `result:`
+variable holds, and what `Get-ForgeStepResults` returns:
+
+| Field | Steps | Sections | Notes |
+| --- | --- | --- | --- |
+| `status` | yes | yes | `Pending`, `Succeeded`, `Failed` or `Skipped` |
+| `success` | yes | yes | `True`/`False` once run; empty while pending or when skipped |
+| `skipReason` | yes | yes | Why it was skipped; empty unless skipped |
+| `object` | yes | | The plugin's return value, from the final attempt |
+| `error` | yes | | The error, if the final attempt failed |
+| `attempts` | yes | | Every attempt to run the plugin, in order. Each has `number`, `success`, `object`, `error`, `startTime`, `endTime` and `executionTime` |
+| `total`, `succeeded`, `failed`, `skipped` | | yes | Counts of direct children (`total` excludes skipped ones) |
+
+A step or section skipped by its tags or `when:` is marked `Skipped` (reason `Didn't Meet Conditionals`), and so is
+everything inside a skipped section (reason `parent skipped`). Skipped items count as processed, (overlays will fail) and their `result:`
+variable is still set.
 
 
 ## Conditional steps (`when:`)
@@ -128,7 +144,9 @@ How it behaves:
   `when: '"{{ previousResult.success }}" -eq "True"'`.
 - If the expression is not empty but expands to an empty string (e.g. `when: '{{ flag }}'` with `flag` unset), the step
   is skipped.
-- Skipped steps are logged at `Debug` and count as a success for their section.
+- Skipped steps are logged at `Debug`, marked `Skipped` (see [Results](#results)), and counted in their section's
+  `skipped` count rather than as a success or failure.  A skipped step's `success` is empty, so a later
+  `when: '"{{ skippedResult.success }}" -eq "True"'` is false.
 - These stop the whole run with an error, since they mean the YAML is wrong: a `when:` that isn't a string (caught when
   the file loads), a parse error, an error thrown while evaluating, or a result that isn't exactly one `[bool]`.
 - `when:` works on sections too.  A section whose `when:` is false is skipped along with everything inside it, and

@@ -108,7 +108,8 @@ Describe 'TextOutput Plugin' {
             $plugin = [TextOutput]::new()
             $plugin.SetParameters(@{ message = 'bad level'; level = 'NotALevel' })
 
-            $result = $plugin.RunTask()
+            $result = [StepAttempt]::new()
+            $plugin.RunTask($result)
 
             $result.success | Should -BeFalse
         }

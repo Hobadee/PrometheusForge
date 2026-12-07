@@ -52,7 +52,8 @@ Describe 'CurrentTime Plugin' {
             $plugin = [CurrentTime]::new()
             $plugin.SetParameters($null)
 
-            $result = $plugin.RunTask()
+            $result = [StepAttempt]::new()
+            $plugin.RunTask($result)
 
             $result.success | Should -BeTrue
             $result.object | Should -BeOfType ([datetime])

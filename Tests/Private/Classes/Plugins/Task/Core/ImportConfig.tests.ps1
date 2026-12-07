@@ -209,7 +209,8 @@ root:
         It 'Should surface a failure to load the source through RunTask()' {
             $plugin = New-ImportPlugin (Join-Path $TestDrive 'missing.yaml')
 
-            $result = $plugin.RunTask()
+            $result = [StepAttempt]::new()
+            $plugin.RunTask($result)
 
             $result.success | Should -BeFalse
             $result.error | Should -Not -BeNullOrEmpty

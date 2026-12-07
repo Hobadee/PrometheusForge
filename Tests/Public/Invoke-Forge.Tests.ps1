@@ -728,7 +728,7 @@ root:
             Invoke-Forge -FilePath $path -Variables @{ tagsExclude = @('skipme') }
 
             [Variables]::GetInstance().HasKey('alwaysResult') | Should -BeTrue
-            [Variables]::GetInstance().HasKey('skippedResult') | Should -BeFalse
+            [Variables]::GetInstance().Get('skippedResult').Status | Should -Be ([StepStatus]::Skipped)
         }
     }
 
@@ -775,7 +775,7 @@ root:
 
             Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
 
-            [Variables]::GetInstance().HasKey('conditionalResult') | Should -Be $Runs
+            ([Variables]::GetInstance().Get('conditionalResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
             [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
         }
 
@@ -784,7 +784,7 @@ root:
 
             Invoke-Forge -FilePath $path
 
-            [Variables]::GetInstance().HasKey('conditionalResult') | Should -BeFalse
+            [Variables]::GetInstance().Get('conditionalResult').Status | Should -Be ([StepStatus]::Skipped)
             [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
         }
 
@@ -817,8 +817,8 @@ root:
 
             Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
 
-            [Variables]::GetInstance().HasKey('conditionalResult') | Should -Be $Runs
-            [Variables]::GetInstance().HasKey('afterResult') | Should -Be $Runs
+            ([Variables]::GetInstance().Get('conditionalResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
+            ([Variables]::GetInstance().Get('afterResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
         }
     }
 

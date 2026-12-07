@@ -104,6 +104,20 @@ root:
             [Steps]::Reset()
         }
 
+        It 'returns a Skipped result for a step skipped by its conditionals' {
+            [Steps]::Reset()
+            $step = [StepFactory]::Create(@{ type = 'step'; slug = 'skipped-step'; name = 'Skipped'; defer_binding = $true })
+            [Steps]::GetInstance().Add($step)
+            $step.Skip("Didn't Meet Conditionals")
+
+            $result = Get-ForgeStepResults -Slug 'skipped-step'
+
+            $result.Status | Should -Be 'Skipped'
+            $result.SkipReason | Should -Be "Didn't Meet Conditionals"
+
+            [Steps]::Reset()
+        }
+
         It 'does not return results from a previous run after a new run starts' {
             Invoke-Forge -FilePath $script:workflow
             Invoke-Forge -FilePath $script:workflow

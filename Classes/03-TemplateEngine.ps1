@@ -232,7 +232,8 @@ class TemplateEngine {
                 return $null
             }
 
-            $currentValue = $step.result
+            # GetResult() is $null until the step has run or been skipped
+            $currentValue = $step.GetResult()
             if ($pathSegments.Count -gt 2) {
                 $remainingSegments = $pathSegments[2..($pathSegments.Count - 1)]
                 [Log]::Trace("[TemplateEngine]::ResolvePath - Remaining segments: $($remainingSegments -join '.') for path: $path")

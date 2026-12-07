@@ -65,6 +65,25 @@ Describe 'StepSection' {
         $result.failed | Should -Be 1
     }
 
+    It 'records skipped children on Complete(), without counting them in the total' {
+        $section = [StepSection]::new(@{ type = 'section'; slug = 'section' })
+
+        $section.Complete(1, 0, 2)
+
+        $result = $section.GetResult()
+        $result.Status | Should -Be ([StepStatus]::Succeeded)
+        $result.total | Should -Be 1
+        $result.skipped | Should -Be 2
+    }
+
+    It 'counts no skipped children when Complete() is given only succeeded and failed' {
+        $section = [StepSection]::new(@{ type = 'section'; slug = 'section' })
+
+        $section.Complete(1, 0)
+
+        $section.GetResult().skipped | Should -Be 0
+    }
+
     It 'registers its result as a variable when config.result is set' {
         $section = [StepSection]::new(@{ type = 'section'; slug = 'section'; result = 'sectionResult' })
 
