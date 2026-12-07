@@ -6,8 +6,8 @@ class StepFactory {
     .DESCRIPTION
     - type: step    -> [StepItem]
     - type: section -> [StepSection]
-    - no type       -> [StepSection] (the historical default; logged at Debug)
-    - anything else -> throws, so a typo such as 'stpe' is not silently treated as a section
+    - anything else -> throws, including a missing type.  Every item must declare its type, so a
+                       forgotten or mistyped type (e.g. 'stpe') is never silently treated as a section.
     #>
 
     static [StepBase] Create([object] $config) {
@@ -28,8 +28,7 @@ class StepFactory {
         $type = $config.type
 
         if ([string]::IsNullOrEmpty($type)) {
-            [Log]::Debug("'$($config.slug)' has no type; treating it as a section.", "[StepFactory]::Create()")
-            return [StepSection]::new($config)
+            throw [System.ArgumentException]::new("'$($config.slug)' has no type. Every item must declare 'type: step' or 'type: section'.", 'config')
         }
 
         switch ($type) {

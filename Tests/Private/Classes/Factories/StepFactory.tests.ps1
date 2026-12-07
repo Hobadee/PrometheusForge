@@ -35,27 +35,13 @@ Describe 'StepFactory' {
         ($item -is [StepSection]) | Should -BeTrue
     }
 
-    It 'builds a StepSection when type is <Description>' -ForEach @(
-        @{ Description = 'missing'; Config = @{ slug = 'section' } }
-        @{ Description = 'empty'; Config = @{ type = ''; slug = 'section' } }
+    It 'rejects an item whose type is <Description>, naming the item' -ForEach @(
+        @{ Description = 'missing'; Config = @{ slug = 'untyped' } }
+        @{ Description = 'empty'; Config = @{ type = ''; slug = 'untyped' } }
     ) {
-        $item = [StepFactory]::Create($Config)
+        $exceptionType = [System.ArgumentException]
 
-        ($item -is [StepSection]) | Should -BeTrue
-    }
-
-    It 'logs at Debug when type is missing' {
-        [Variables]::GetInstance().Set('logTerminalLevel', 'Debug')
-        $writer = Start-ConsoleCapture
-        try {
-            $null = [StepFactory]::Create(@{ slug = 'untyped' })
-            $output = $writer.ToString()
-        }
-        finally {
-            [void] (Stop-ConsoleCapture $writer)
-        }
-
-        $output | Should -Match "'untyped' has no type"
+        { [StepFactory]::Create($Config) } | Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*'untyped' has no type*"
     }
 
     It 'rejects an unsupported type' {

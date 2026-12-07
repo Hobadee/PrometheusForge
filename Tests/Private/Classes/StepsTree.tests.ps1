@@ -113,10 +113,10 @@ Describe 'StepsTree construction' {
         [Steps]::GetInstance().Get('root') -is [StepSection] | Should -BeTrue
     }
 
-    It 'registers a node with no type as a section' {
-        $null = [StepsTree]::new(@{ name = 'Root'; slug = 'root' })
+    It 'rejects a node with no type' {
+        $exceptionType = [System.ArgumentException]
 
-        [Steps]::GetInstance().Get('root') -is [StepSection] | Should -BeTrue
+        { [StepsTree]::new(@{ name = 'Root'; slug = 'root' }) } | Should -Throw -ExceptionType $exceptionType
     }
 
     It 'rejects an unsupported type' {

@@ -83,7 +83,7 @@ Current execution behavior:
 ### Steps and sections
 
 Every node in the tree is either a **step** (`type: step`, runs a plugin) or a **section**
-(`type: section`, groups child `items`). A node with no `type` is treated as a section; any other
+(`type: section`, groups child `items`). Every node must declare its `type`; a missing or unknown
 `type` is an error.
 
 Steps and sections are registered the same way, so:
