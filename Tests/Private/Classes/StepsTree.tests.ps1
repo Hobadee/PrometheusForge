@@ -377,7 +377,7 @@ Describe 'StepsTree Process' {
 
         $tree.Process() | Should -BeTrue
 
-        [Variables]::GetInstance().HasKey('innerResult') | Should -BeFalse
+        [Variables]::GetInstance().Get('innerResult').Status | Should -Be ([StepStatus]::Skipped)
         [Variables]::GetInstance().Get('outerResult').success | Should -BeTrue
     }
 
@@ -393,8 +393,9 @@ Describe 'StepsTree Process' {
 
         $tree.Process() | Should -BeTrue
 
-        [Variables]::GetInstance().HasKey('skippedResult') | Should -BeFalse
-        [Steps]::GetInstance().Get('skipped').IsProcessed() | Should -BeFalse
+        [Variables]::GetInstance().Get('skippedResult').Status | Should -Be ([StepStatus]::Skipped)
+        [Variables]::GetInstance().Get('skippedResult').SkipReason | Should -Be "Didn't Meet Conditionals"
+        [Steps]::GetInstance().Get('skipped').IsProcessed() | Should -BeTrue
         [Variables]::GetInstance().Get('afterResult').success | Should -BeTrue
     }
 
@@ -413,7 +414,7 @@ Describe 'StepsTree Process' {
 
         $tree.Process() | Should -BeTrue
 
-        [Variables]::GetInstance().HasKey('secondResult') | Should -Be $Runs
+        ([Variables]::GetInstance().Get('secondResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
     }
 
     It 'stops the run when a when expression is invalid' {
@@ -450,10 +451,19 @@ Describe 'StepsTree Process' {
 
         $tree.Process() | Should -BeTrue
 
-        [Variables]::GetInstance().HasKey('innerResult') | Should -BeFalse
-        [Variables]::GetInstance().HasKey('deepResult') | Should -BeFalse
-        [Variables]::GetInstance().HasKey('skippedSectionResult') | Should -BeFalse
-        [Variables]::GetInstance().Get('outerResult').success | Should -BeTrue
+        $variables = [Variables]::GetInstance()
+        $variables.Get('skippedSectionResult').Status | Should -Be ([StepStatus]::Skipped)
+        $variables.Get('skippedSectionResult').SkipReason | Should -Be "Didn't Meet Conditionals"
+        $variables.Get('innerResult').Status | Should -Be ([StepStatus]::Skipped)
+        $variables.Get('innerResult').SkipReason | Should -Be 'parent skipped'
+        $variables.Get('deepResult').Status | Should -Be ([StepStatus]::Skipped)
+        $variables.Get('deepResult').SkipReason | Should -Be 'parent skipped'
+        [Steps]::GetInstance().Get('nested').GetResult().SkipReason | Should -Be 'parent skipped'
+        $variables.Get('outerResult').success | Should -BeTrue
+
+        # Nothing below the skipped section ran
+        $variables.Get('innerResult').object | Should -BeNullOrEmpty
+        $variables.Get('deepResult').attempts | Should -BeNullOrEmpty
     }
 
     It 'runs a section''s subtree when the section''s when is true' {
@@ -583,7 +593,7 @@ Describe 'StepsTree Process' {
 
         $tree.Process() | Should -BeTrue
 
-        [Variables]::GetInstance().HasKey('taggedResult') | Should -BeFalse
+        [Variables]::GetInstance().Get('taggedResult').Status | Should -Be ([StepStatus]::Skipped)
         [Variables]::GetInstance().Get('untaggedResult').success | Should -BeTrue
     }
 
@@ -639,7 +649,7 @@ Describe 'StepsTree Process' {
             [Steps]::GetInstance().GetResult('root').total | Should -Be 0
         }
 
-        It 'records no result for a section skipped by conditionals (known bug #28)' {
+        It 'marks a section skipped by conditionals as processed (#28)' {
             $tree = [StepsTree]::new(@{
                 type  = 'section'
                 name  = 'Root'
@@ -650,7 +660,55 @@ Describe 'StepsTree Process' {
 
             $tree.Process() | Should -BeTrue
 
-            [Steps]::GetInstance().IsProcessed('skipped') | Should -BeFalse
+            [Steps]::GetInstance().IsProcessed('skipped') | Should -BeTrue
+            [Steps]::GetInstance().GetResult('skipped').Status | Should -Be ([StepStatus]::Skipped)
+        }
+
+        It 'counts skipped children separately, not as successes' {
+            $tree = [StepsTree]::new(@{
+                type  = 'section'
+                name  = 'Root'
+                slug  = 'root'
+                items = @(
+                    ((New-OutputStep 'tagged' 'taggedResult') + @{ tags = @('skip') })
+                    @{ type = 'section'; name = 'Skipped'; slug = 'skipped'; tags = @('skip'); items = @((New-OutputStep 'inner' 'innerResult')) }
+                    (New-OutputStep 'ran' 'ranResult')
+                )
+            })
+            [Variables]::GetInstance().AddExcludeTag('skip')
+
+            $tree.Process() | Should -BeTrue
+
+            $result = [Steps]::GetInstance().GetResult('root')
+            $result.Status | Should -Be ([StepStatus]::Succeeded)
+            $result.total | Should -Be 1
+            $result.succeeded | Should -Be 1
+            $result.failed | Should -Be 0
+            $result.skipped | Should -Be 2
+        }
+
+        It 'returns $null from Process() for a node skipped by conditionals' {
+            $tree = [StepsTree]::new(@{ type = 'section'; name = 'Root'; slug = 'root'; when = '$false' })
+
+            $tree.Process() | Should -BeNullOrEmpty
+            [Steps]::GetInstance().GetResult('root').Status | Should -Be ([StepStatus]::Skipped)
+        }
+
+        It 'leaves overlays aimed inside a skipped section queued, and the skipped node in place' {
+            $tree = [StepsTree]::new(@{
+                type  = 'section'
+                name  = 'Root'
+                slug  = 'root'
+                items = @(@{ type = 'section'; name = 'Skipped'; slug = 'skipped'; when = '$false'; items = @((New-OutputStep 'inner' 'innerResult')) })
+            })
+            $original = [Steps]::GetInstance().Get('inner')
+            [PendingOverlays]::GetInstance().Request('inner', (New-OutputStep 'inner' 'replacedResult'))
+
+            $tree.Process() | Should -BeTrue
+
+            [PendingOverlays]::GetInstance().HasOverlay('inner') | Should -BeTrue
+            [Steps]::GetInstance().Get('inner') | Should -Be $original
+            [Variables]::GetInstance().HasKey('replacedResult') | Should -BeFalse
         }
     }
 
@@ -703,7 +761,7 @@ Describe 'StepsTree Process' {
             $script:tree.Process() | Should -BeTrue
 
             [Variables]::GetInstance().HasKey('targetResult') | Should -BeFalse
-            [Variables]::GetInstance().HasKey('replacedResult') | Should -BeFalse
+            [Variables]::GetInstance().Get('replacedResult').Status | Should -Be ([StepStatus]::Skipped)
         }
 
         It 'uses the when condition from a [StepsTree]-shaped overlay, skipping its subtree' {
@@ -718,7 +776,7 @@ Describe 'StepsTree Process' {
             $script:tree.Process() | Should -BeTrue
 
             [Variables]::GetInstance().HasKey('targetResult') | Should -BeFalse
-            [Variables]::GetInstance().HasKey('targetChildNewResult') | Should -BeFalse
+            [Variables]::GetInstance().Get('targetChildNewResult').Status | Should -Be ([StepStatus]::Skipped)
             [Steps]::GetInstance().Get('target').condition.Expression | Should -Be '$false'
         }
 

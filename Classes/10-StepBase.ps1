@@ -5,7 +5,7 @@ class StepBase {
 
     .DESCRIPTION
     Holds the state and behaviour that steps and sections have in common: identity (name/slug),
-    the raw config, the stored result, tags, and conditional checks.
+    the raw config, the result (a [StepResult] subclass), tags, conditional checks, and skipping.
 
     Concrete types:
     - [StepItem]    - runs a task plugin
@@ -21,7 +21,7 @@ class StepBase {
     [string] $name = $null
     [string] $slug = $null
     [object] $config = $null
-    [object] $result = $null
+    [StepResult] $result = $null
     [tags] $tags = $null
     [StepCondition] $condition = $null
 
@@ -41,6 +41,9 @@ class StepBase {
         }
         $this.slug = $config.slug
         $this.config = $config
+
+        # $result stays $null here: each subclass sets its own result type in its constructor
+        # ([StepItemResult]/[StepSectionResult]).  StepBase is abstract and is never run directly.
 
         $this.tags = [tags]::new()
         if ($null -ne $config.tags) {
@@ -92,24 +95,20 @@ class StepBase {
 
         .OUTPUTS
         System.Boolean
-        - $true  if the item has been processed
-        - $false if the item has not been processed
-
-        .NOTES
-        Known bug (GitHub #28): items skipped by conditionals never get a result, so they report
-        $false here even though they were deliberately skipped.
+        - $true  if the item has run (successfully or not) or was skipped
+        - $false if the item is still pending, or has no result object yet
         #>
-        return $null -ne $this.result
+        return $null -ne $this.result -and $this.result.IsProcessed()
     }
 
 
-    [object] GetResult() {
+    [StepResult] GetResult() {
         <#
         .SYNOPSIS
         Gets the result of this item
 
         .OUTPUTS
-        System.Object
+        [StepResult]
         - The result of the item, or $null if it hasn't been processed
         #>
         if ($this.IsProcessed()) {
@@ -120,16 +119,48 @@ class StepBase {
     }
 
 
-    hidden [void] SetResult([object]$res) {
+    [void] Skip() {
         <#
         .SYNOPSIS
-        Stores the result, and registers it as a variable when config.result is set.
+        Marks this item as skipped because a section above it was skipped.
+        #>
+        $this.Skip('parent skipped')
+    }
+
+
+    [void] Skip([string] $reason) {
+        <#
+        .SYNOPSIS
+        Marks this item as skipped, without running it.
+
+        .DESCRIPTION
+        Records a Skipped result, so the item counts as processed, and registers it as a variable
+        when config.result is set, just like a result from running.
+
+        [StepsTree]::Skip() calls this for the node that failed its conditionals and, without a
+        reason, for every node below it.
+
+        .PARAMETER reason
+        Why the item was skipped.  Stored in the result's SkipReason.
+        #>
+        [Log]::Trace("Skipping '$($this.slug)': $reason", "[StepBase]::Skip()")
+        $this.result.RecordSkip($reason)
+        $this.PublishResult()
+    }
+
+
+    hidden [void] PublishResult() {
+        <#
+        .SYNOPSIS
+        Registers this item's [StepResult] as a variable when config.result is set.
+
+        .NOTES
+        Call this after recording a result.  The variable holds the [StepResult] object itself, so it
+        reads the same as {{ step.<slug> }}.
         #>
         if ($this.config.result -and $this.config.result -is [string]) {
-            [Variables]::GetInstance().Set($this.config.result, $res)
+            [Variables]::GetInstance().Set($this.config.result, $this.result)
         }
-
-        $this.result = $res
     }
 
 

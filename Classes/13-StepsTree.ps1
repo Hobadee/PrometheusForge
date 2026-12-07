@@ -220,7 +220,10 @@ class StepsTree : System.Collections.IEnumerable{
 
         .OUTPUTS
         System.Object
-        Really a boolean, but PowerShell binding quirks require it to be declared as System.Object.
+        - $true  if this node and everything below it that ran succeeded
+        - $false if anything failed
+        - $null  if this node was skipped by its conditionals, so the caller can count it as
+                 skipped rather than as a success or failure
         #>
 
         # Apply any overlay queued for this node's own slug before doing anything else, so the
@@ -234,15 +237,19 @@ class StepsTree : System.Collections.IEnumerable{
         if (-not $item.checkConditionals()) {
             [Log]::Debug("$($item.name) conditionals not met. Skipping execution.", "[StepsTree]::Process()")
 
-            # Returning early will skip processing children as well; this is what we want.
-            # Known bug (GitHub #28): no result is recorded for a skipped item, so it does not
-            # count as processed.
-            return $true
+            # Mark this node and its whole subtree as skipped instead of running it, so every
+            # item below it counts as processed too.
+            $this.Skip("Didn't Meet Conditionals")
+            return $null
         }
 
         $stepTotal = 0
         $stepSuccess = 0
         $stepFailure = 0
+        $stepSkipped = 0
+
+
+        # First run *THIS* node's item
 
         # Note: DO NOT wrap this in a try/catch as [StepItem]::Process() SHOULD
         # throw an unhandled exception if set to "abort" on error.
@@ -266,6 +273,9 @@ class StepsTree : System.Collections.IEnumerable{
         # so they run as additional children of this node in the same pass.
         $this.AddPendingInserts($item)
 
+
+        # Now run all child nodes
+
         foreach ($child in $this.children) {
             $res = $child.Process()
 
@@ -279,21 +289,63 @@ class StepsTree : System.Collections.IEnumerable{
                     $stepTotal++
                 }
                 $null {
-                    # Not counted as a step
+                    # The child was skipped by its conditionals
+                    # NOTE: I think this will only count 1 level deep; nested skipped sections/steps
+                    # won't be counted here.  I don't care right now - we'll save that problem
+                    # for the metrics overhaul.
+                    $stepSkipped++
                 }
             }
         }
 
         if ($item -is [StepSection]) {
-            $item.Complete($stepSuccess, $stepFailure)
+            $item.Complete($stepSuccess, $stepFailure, $stepSkipped)
         }
 
-        [Log]::Trace("'$($item.name)' - Processed $stepTotal steps: $stepSuccess succeeded, $stepFailure failed.", "[StepsTree]::Process()")
+        [Log]::Trace("'$($item.name)' - Processed $stepTotal steps: $stepSuccess succeeded, $stepFailure failed, $stepSkipped skipped.", "[StepsTree]::Process()")
 
         if ($stepFailure -gt 0) {
             return $false
         }
         return $true
+    }
+
+
+    [void] Skip() {
+        <#
+        .SYNOPSIS
+        Marks this node and its whole subtree as skipped because a section above it was skipped.
+        #>
+        $this.GetItem().Skip()
+
+        foreach ($child in $this.children) {
+            $child.Skip()
+        }
+    }
+
+
+    [void] Skip([string] $reason) {
+        <#
+        .SYNOPSIS
+        Marks this node and its whole subtree as skipped, without running any of it.
+
+        .DESCRIPTION
+        Called by Process() in place of the normal run when this node fails its conditionals.
+        This node's item is skipped with the given reason; every node below it is skipped with
+        the default reason ("parent skipped").
+
+        Nothing below this node is otherwise visited: pending overlays aimed at it are not
+        applied (they are reported by the end-of-run warning in Invoke-Forge), and no `when:` is
+        evaluated.
+
+        .PARAMETER reason
+        Why this node was skipped.
+        #>
+        $this.GetItem().Skip($reason)
+
+        foreach ($child in $this.children) {
+            $child.Skip()
+        }
     }
 
 

@@ -4,11 +4,13 @@ function Get-ForgeStepResults {
     Gets the full result of a step from the most recent Invoke-Forge run.
 
     .DESCRIPTION
-    Returns the entire result object recorded for the step with the given slug, exactly as the task plugin
-    returned it (success flag, execution time, error, and any plugin-specific data).
+    Returns the [StepResult] object recorded for the step or section with the given slug: its status
+    (Succeeded, Failed or Skipped), success flag, and, for a step, every attempt to run its plugin
+    (Attempts, each a [StepAttempt] with its own output, error and timing) plus the final attempt's output
+    (object) and error, or, for a section, the counts of its direct children.
 
-    An error is raised if no step with that slug exists.  If the step exists but has not run, nothing is
-    returned.
+    An error is raised if no step with that slug exists.  If the step exists but has not run (and was not
+    skipped), nothing is returned.
 
     The results are kept until the next Invoke-Forge run starts, which discards them.
 
@@ -16,8 +18,8 @@ function Get-ForgeStepResults {
     The slug of the step to get the result for.
 
     .OUTPUTS
-    System.Object
-    The step's complete result.  Nothing is returned if the step has not run.
+    StepResult
+    The step's complete result.  Nothing is returned if the step is still pending.
 
     .EXAMPLE
     $result = Get-ForgeStepResults -Slug 'create-user'

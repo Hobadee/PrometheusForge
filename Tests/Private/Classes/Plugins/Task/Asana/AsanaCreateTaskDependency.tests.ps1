@@ -156,7 +156,8 @@ Describe 'AsanaCreateTaskDependency Plugin - Execution' {
             $plugin = [AsanaCreateTaskDependency]::new()
             $plugin.SetParameters(@{ taskGid = '111'; relatedTaskGids = @('222'); relation = 'predecessor' })
 
-            $result = $plugin.RunTask()
+            $result = [StepAttempt]::new()
+            $plugin.RunTask($result)
 
             $result.success | Should -BeFalse
             $result.error.Exception.Message | Should -BeLike '*Asana API request failed*'

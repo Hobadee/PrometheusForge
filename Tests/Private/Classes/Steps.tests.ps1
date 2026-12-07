@@ -136,7 +136,21 @@ Describe 'Steps' {
             $steps = [Steps]::GetInstance()
             $original = New-TestStep 'step-a'
             $steps.Add($original)
-            $original.result = @{ success = $true }
+            $attempt = [StepAttempt]::new()
+            $attempt.Succeed($null)
+            $original.result.AddAttempt($attempt)
+            $original.result.RecordTask()
+
+            $exceptionType = [System.InvalidOperationException]
+            { $steps.Update((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType
+            $steps.Get('step-a') | Should -Be $original
+        }
+
+        It 'throws when the existing step was skipped (#28)' {
+            $steps = [Steps]::GetInstance()
+            $original = New-TestStep 'step-a'
+            $steps.Add($original)
+            $original.Skip('test')
 
             $exceptionType = [System.InvalidOperationException]
             { $steps.Update((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType

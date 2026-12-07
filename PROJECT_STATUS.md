@@ -3,7 +3,8 @@
 Last updated: 2026-12-05
 
 # What we last did
-#22 merged into `develop` (`StepBase` -> `StepItem` / `StepSection`, `StepsTree` holds structure only). Follow-ups: #28 (skipped nodes not marked processed), #29 (keep-vs-replace tags on step overlays).
+#22 merged into `develop` (`StepBase` -> `StepItem` / `StepSection`, `StepsTree` holds structure only). Follow-ups: #29 (keep-vs-replace tags on step overlays).
+#28 - skipped nodes marked processed (branch `feature/28-Skipped-Nodes-Marked`): every `StepBase` has a `StepResult` (shared status via `StepStatus` enum, plus skip): `StepItemResult` holds one `StepAttempt` per run of its plugin, `StepSectionResult` holds child counts; `RunTask()` now fills in a blank `StepAttempt` instead of returning a hashtable. `Skip()` on `StepBase`/`StepsTree` marks a skipped node and its whole subtree; sections count skipped children separately. Awaiting review.
 Plugin registry cmdlets (branch `feature/ResetPlugins`): `Get-`/`Register-`/`Unregister-ForgeTaskPlugin(s)` and `...SourcePlugin(s)` added with a format view. Core task plugins and all built-in source plugins are protected (need `-Force` to unregister). Awaiting review.
 #20 - `when:` conditionals (branch `feature/20-Step-Conditionals`): `develop` merged in; `when:` now lives on `StepBase`, so it works on sections too (a false section `when:` skips its subtree). Awaiting review.
 

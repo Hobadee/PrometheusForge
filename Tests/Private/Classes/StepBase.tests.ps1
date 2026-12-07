@@ -57,38 +57,101 @@ Describe 'StepBase Process' {
     }
 }
 
+# StepBase is abstract: it leaves $result as $null, and each subclass sets its own result type
+# ([StepItemResult]/[StepSectionResult]) in its constructor.  To test the base class's own result
+# handling without involving a subclass, the tests below set a plain [StepResult] by hand.
 Describe 'StepBase results' {
     BeforeEach {
         [Variables]::Reset()
     }
 
-    It 'is not processed and has no result before SetResult()' {
+    It 'has no result of its own, and is not processed' {
         $item = [StepBase]::new(@{ slug = 'root' })
+
+        $item.result | Should -BeNullOrEmpty
+        $item.IsProcessed() | Should -BeFalse
+        $item.GetResult() | Should -BeNullOrEmpty
+    }
+
+    It 'is not processed while its result is Pending' {
+        $item = [StepBase]::new(@{ slug = 'root' })
+        $item.result = [StepResult]::new()  # Set by hand; see the note above this Describe.
 
         $item.IsProcessed() | Should -BeFalse
         $item.GetResult() | Should -BeNullOrEmpty
     }
 
-    It 'is processed and returns its result after SetResult()' {
+    It 'is processed and returns its result once a result is recorded' {
         $item = [StepBase]::new(@{ slug = 'root' })
-        $item.SetResult(@{ success = $true })
+        $item.result = [StepResult]::new()  # Set by hand; see the note above this Describe.
+        $item.result.RecordSkip('because')
 
         $item.IsProcessed() | Should -BeTrue
-        $item.GetResult().success | Should -BeTrue
+        $item.GetResult() | Should -Be $item.result
     }
 
-    It 'registers the result as a variable when config.result is set' {
+    It 'registers the result object as a variable when config.result is set' {
         $item = [StepBase]::new(@{ slug = 'root'; result = 'rootResult' })
-        $item.SetResult(@{ success = $true })
+        $item.result = [StepResult]::new()  # Set by hand; see the note above this Describe.
+        $item.result.RecordSkip('because')
+        $item.PublishResult()
 
-        [Variables]::GetInstance().Get('rootResult').success | Should -BeTrue
+        [Variables]::GetInstance().Get('rootResult') | Should -Be $item.result
     }
 
     It 'does not register a variable when config.result is not set' {
         $item = [StepBase]::new(@{ slug = 'root' })
-        $item.SetResult(@{ success = $true })
+        $item.result = [StepResult]::new()  # Set by hand; see the note above this Describe.
+        $item.result.RecordSkip('because')
+        $item.PublishResult()
 
         [Variables]::GetInstance().HasKey('result') | Should -BeFalse
+    }
+
+    It 'gives each kind of item its own result type: <Type>' -ForEach @(
+        @{ Type = 'StepSection'; New = { [StepSection]::new(@{ type = 'section'; slug = 'section' }) }; ResultType = 'StepSectionResult' }
+        @{ Type = 'StepItem'; New = { [StepItem]::new(@{ type = 'step'; slug = 'step'; defer_binding = $true }) }; ResultType = 'StepItemResult' }
+    ) {
+        $item = & $New
+
+        $item.result.GetType().Name | Should -Be $ResultType
+    }
+}
+
+# As above, these set a plain [StepResult] by hand, since StepBase leaves $result for subclasses to set.
+Describe 'StepBase Skip' {
+    BeforeEach {
+        [Variables]::Reset()
+    }
+
+    It 'marks the item as skipped, with the given reason' {
+        $item = [StepBase]::new(@{ slug = 'root' })
+        $item.result = [StepResult]::new()
+
+        $item.Skip('because')
+
+        $item.IsProcessed() | Should -BeTrue
+        $item.GetResult().Status | Should -Be ([StepStatus]::Skipped)
+        $item.GetResult().SkipReason | Should -Be 'because'
+        $item.GetResult().success | Should -BeNullOrEmpty
+    }
+
+    It 'uses "parent skipped" as the reason when none is given' {
+        $item = [StepBase]::new(@{ slug = 'root' })
+        $item.result = [StepResult]::new()
+
+        $item.Skip()
+
+        $item.GetResult().SkipReason | Should -Be 'parent skipped'
+    }
+
+    It 'registers the skipped result as a variable when config.result is set' {
+        $item = [StepBase]::new(@{ slug = 'root'; result = 'rootResult' })
+        $item.result = [StepResult]::new()
+
+        $item.Skip('because')
+
+        [Variables]::GetInstance().Get('rootResult').Status | Should -Be ([StepStatus]::Skipped)
     }
 }
 

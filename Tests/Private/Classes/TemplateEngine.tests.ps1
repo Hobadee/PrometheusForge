@@ -169,7 +169,12 @@ Describe 'TemplateEngine edge cases' {
                 plugin     = 'TextOutput'
                 parameters = @{ message = 'unused'; level = 'Trace' }
             })
-            $step.result = $Result
+            if ($null -ne $Result) {
+                $attempt = [StepAttempt]::new()
+                if ($Result.success) { $attempt.Succeed($Result.object) } else { $attempt.Fail($Result.error) }
+                $step.result.AddAttempt($attempt)
+                $step.result.RecordTask()
+            }
             [Steps]::GetInstance().Add($step)
         }
     }
@@ -290,6 +295,16 @@ Describe 'TemplateEngine edge cases' {
 
             [TemplateEngine]::ResolvePath('step.pending', [Variables]::GetInstance()) | Should -BeNullOrEmpty
             [TemplateEngine]::ResolvePath('step.pending.success', [Variables]::GetInstance()) | Should -BeNullOrEmpty
+        }
+
+        It 'resolves the status and skip reason of a skipped step, with an empty success' {
+            Add-TestStep 'skipped' $null
+            [Steps]::GetInstance().Get('skipped').Skip('because')
+            $configuration = [Variables]::GetInstance()
+
+            [TemplateEngine]::ResolvePath('step.skipped.status', $configuration) | Should -Be ([StepStatus]::Skipped)
+            [TemplateEngine]::ResolvePath('step.skipped.skipReason', $configuration) | Should -Be 'because'
+            [TemplateEngine]::ExpandString('[{{ step.skipped.success }}]', $configuration) | Should -Be '[]'
         }
 
         It 'does not resolve step paths from Variables' {

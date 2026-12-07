@@ -24,6 +24,9 @@ class StepItem : StepBase {
         Slug validation and the shared fields are handled by the [StepBase] constructor.
         #>
 
+        # A step records every attempt to run its plugin
+        $this.result = [StepItemResult]::new()
+
         # Note: DO NOT check for plugin name here - that may be deferred until
         # execution time.  We will check for plugin name and parameters in
         # InitializePlugin().
@@ -113,12 +116,14 @@ class StepItem : StepBase {
            Process() is called, so a skipped step never gets here.
         2. Initialize defaults: retries=3, delay=1, onError="fail".
         3. Override retries/delay from config.retry when values are ints.
-        4. Attempt RunTask(), capturing thrown exceptions as failed results.
+        4. Attempt RunTask() with a blank [StepAttempt], capturing thrown exceptions as a failed
+           attempt.  Every attempt is added to this step's [StepItemResult].
         5. Sleep delay seconds between failed attempts.
-        6. On final failure, apply onError policy:
+        6. Record the final outcome on the [StepItemResult] (the last attempt decides it), and if
+           config.result is set, store that result object in the Variables singleton.
+        7. On final failure, apply onError policy:
            - abort: throw exception
            - fail : return $false
-        7. If config.result is set, store full result object in Variables singleton.
 
         .OUTPUTS
         System.Object
@@ -126,8 +131,9 @@ class StepItem : StepBase {
         - Returns $false (as object) when all attempts fail and onError is "fail"
 
         .NOTES
-        RunTask is expected to return an object/hashtable containing at least a success field.
-        When RunTask throws, Process captures the exception and treats it as a failed attempt.
+        RunTask fills in the [StepAttempt] it is given (Succeed() or Fail()).  When RunTask throws,
+        Process captures the exception and treats it as a failed attempt.  Only Process decides the
+        step's final status; RunTask only describes one attempt.
 
         .EXAMPLE
         Example behavior when retries are configured:
@@ -150,7 +156,7 @@ class StepItem : StepBase {
         $onError = $this.default_onError
 
         # Init variables we need
-        $res = @{success = $false}
+        $attempt = $null
         $i = 0
 
         # Check if we have retries configured
@@ -160,25 +166,37 @@ class StepItem : StepBase {
         if ($this.config.retry -and $this.config.retry.delay -is [int]){
             $delay = $this.config.retry.delay
         }
-        
+
         <#############################################################################
         # UNVERIFIED: The following code is unverified and may not work as intended. #
         #############################################################################>
 
-        # Attempt to run
-        while(-not $res.success -and $i -lt $retries){
+        # Attempt to run.  Each attempt gets its own blank [StepAttempt], which the plugin's RunTask()
+        # fills in, and which is then added to this step's [StepItemResult].
+        while(($null -eq $attempt -or -not $attempt.Success) -and $i -lt $retries){
+            $attempt = [StepAttempt]::new()
             try{
-                $res = $this.plugin.RunTask()
+                $this.plugin.RunTask($attempt)
             }
             catch {
                 # This should only trigger if plugin pre-flight checks fail
-                # Plugin exceptions will be caught in $res
-                $res = @{success = $false; error = $_}
+                # Plugin exceptions are recorded on the attempt by RunTask()
+                $attempt.Fail($_)
             }
+
+            # A plugin that overrides RunTask() and forgets to finish the attempt has not succeeded
+            if (-not $attempt.IsFinished()) {
+                $ex = [System.InvalidOperationException]::new("RunTask() did not record a success or failure")
+                $attempt.Fail([System.Management.Automation.ErrorRecord]::new(
+                    $ex, 'RunTaskDidNotFinishAttempt', 'InvalidResult', $this.plugin)
+                )
+            }
+
+            $this.result.AddAttempt($attempt)
 
             # If we did not succeed or run out of retries, sleep before the
             # next attempt
-            if(-not ($res.success -or $i -ge $retries)){
+            if(-not ($attempt.Success -or $i -ge $retries)){
                 [Log]::Warning("Attempt $($i + 1) of $retries failed; retrying in $delay second(s)", "[StepItem]::Process()")
                 Start-Sleep -Seconds $delay
             }
@@ -186,30 +204,32 @@ class StepItem : StepBase {
             $i++
         }
 
+        # Decide the final outcome from the attempts (and register it as a variable if config.result
+        # is set).  This is recorded before onError is applied, so an aborted step still has a result.
+        $this.result.RecordTask()
+        $this.PublishResult()
+
         # We ran and failed
-        if (-not $res.success){
+        if (-not $this.result.Success){
             # Handle failure
             # Check failure mode; abort/fail and handle
             if ($this.config.onError -and $this.config.onError -is [string]){
                 $onError = $this.config.onError
             }
             if ($onError -eq "abort"){
-                [Log]::Emergency("Aborting after $i attempts with result: $($res.error | Out-String)")
-                throw [System.Exception]::new("$($this.config.name) aborting after $i attempts with result: $($res.error | Out-String)")
+                [Log]::Emergency("Aborting after $i attempts with result: $($this.result.Error | Out-String)")
+                throw [System.Exception]::new("$($this.config.name) aborting after $i attempts with result: $($this.result.Error | Out-String)")
             }
             if ($onError -eq "fail"){
                 # Don't throw an exception; just allow the failure to be recorded and continue
-                [Log]::Error("Failed after $i attempt(s): $($res.error)", "[StepItem]::Process()")
+                [Log]::Error("Failed after $i attempt(s): $($this.result.Error)", "[StepItem]::Process()")
             }
         }
         else {
-            [Log]::Trace("Completed successfully in $([math]::Round($res.ExecutionTime, 3)) second(s) after $i attempt(s).", "[StepItem]::Process()")
+            [Log]::Trace("Completed successfully in $([math]::Round($this.result.GetTotalExecutionTime(), 3)) second(s) after $i attempt(s).", "[StepItem]::Process()")
         }
 
-        # Store the result (and register it as a variable if config.result is set)
-        $this.SetResult($res)
-
-        return $res.success
+        return $this.result.Success
     }
 
 }

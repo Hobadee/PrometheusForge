@@ -13,8 +13,10 @@ AfterAll {
 }
 
 
-# Plugin whose RunTask() results are scripted by the test, so retry/error handling can be exercised
-# without depending on a real plugin that can fail on demand.
+# Plugin whose RunTask() outcomes are scripted by the test, so retry/error handling can be exercised
+# without depending on a real plugin that can fail on demand.  Each scripted outcome is a hashtable
+# with success, and optionally object or error; once they run out, the last one repeats.  An outcome
+# with leaveUnfinished = $true leaves the attempt untouched, like a broken RunTask() override.
 class ScriptedTaskPlugin : TaskPluginInterface {
     [int] $Calls = 0
     [object[]] $Results = @()
@@ -28,14 +30,25 @@ class ScriptedTaskPlugin : TaskPluginInterface {
 
     [void] ValidateParameters([object]$params) {}
 
-    [object] RunTask() {
+    [void] RunTask([StepAttempt] $attempt) {
         $this.Calls++
         if ($this.ThrowOnRun) {
             throw [System.InvalidOperationException]::new('pre-flight failure')
         }
 
         $index = [Math]::Min($this.Calls, $this.Results.Count) - 1
-        return $this.Results[$index]
+        $outcome = $this.Results[$index]
+        if ($outcome.leaveUnfinished) {
+            return
+        }
+
+        $attempt.Start()
+        if ($outcome.success) {
+            $attempt.Succeed($outcome.object)
+        }
+        else {
+            $attempt.Fail($outcome.error)
+        }
     }
 }
 
@@ -311,6 +324,34 @@ Describe 'StepItem' {
             Should -Invoke -ModuleName PrometheusForge -CommandName Start-Sleep -Times 2 -Exactly -ParameterFilter { $Seconds -eq 2 }
         }
 
+        It 'records every attempt, in order, with the final attempt deciding the result' {
+            $step = New-ScriptedStep @{ retry = @{ retries = 5 } } -Results @(
+                @{ success = $false; error = 'first' }, @{ success = $true; object = 'done' }
+            )
+
+            $step.Process() | Should -BeTrue
+
+            $result = $step.GetResult()
+            $result.AttemptCount() | Should -Be 2
+            $result.Attempts[0].Number | Should -Be 1
+            $result.Attempts[0].Success | Should -BeFalse
+            $result.Attempts[0].Error | Should -Be 'first'
+            $result.Attempts[1].Number | Should -Be 2
+            $result.GetLastAttempt().Success | Should -BeTrue
+            $result.Status | Should -Be ([StepStatus]::Succeeded)
+            $result.object | Should -Be 'done'
+            $result.error | Should -BeNullOrEmpty
+        }
+
+        It 'treats an attempt RunTask() left unfinished as a failure' {
+            $step = New-ScriptedStep @{ retry = @{ retries = 1 } } -Results @(@{ leaveUnfinished = $true })
+
+            $step.Process() | Should -BeFalse
+
+            $step.GetResult().GetLastAttempt().Success | Should -BeFalse
+            $step.GetResult().error | Should -BeLike '*did not record*'
+        }
+
         It 'defaults to 3 attempts with a 1 second delay' {
             $step = New-ScriptedStep -Results @(@{ success = $false })
 
@@ -359,6 +400,16 @@ Describe 'StepItem' {
 
             { $step.Process() } | Should -Throw '*Test step aborting after 2 attempts*'
             $step.plugin.Calls | Should -Be 2
+        }
+
+        It 'records a Failed result, with its attempts, before aborting' {
+            $step = New-ScriptedStep @{ onError = 'abort'; retry = @{ retries = 2 }; result = 'abortedResult' } -Results @(@{ success = $false; error = 'boom' })
+
+            { $step.Process() } | Should -Throw
+
+            $step.GetResult().Status | Should -Be ([StepStatus]::Failed)
+            $step.GetResult().AttemptCount() | Should -Be 2
+            [Variables]::GetInstance().Get('abortedResult').error | Should -Be 'boom'
         }
 
         It 'treats an exception thrown by RunTask as a failed attempt' {

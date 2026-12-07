@@ -20,6 +20,9 @@ class StepSection : StepBase {
         .SYNOPSIS
         Initializes a new instance of the StepSection class
         #>
+
+        # A section records the counts of its direct children
+        $this.result = [StepSectionResult]::new()
     }
 
 
@@ -40,6 +43,15 @@ class StepSection : StepBase {
     [void] Complete([int] $succeeded, [int] $failed) {
         <#
         .SYNOPSIS
+        Records the combined result of this section's children, none of which were skipped.
+        #>
+        $this.Complete($succeeded, $failed, 0)
+    }
+
+
+    [void] Complete([int] $succeeded, [int] $failed, [int] $skipped) {
+        <#
+        .SYNOPSIS
         Records the combined result of this section's children.
 
         .PARAMETER succeeded
@@ -48,15 +60,14 @@ class StepSection : StepBase {
         .PARAMETER failed
         Number of direct children that failed.
 
+        .PARAMETER skipped
+        Number of direct children that were skipped.  Not counted in the result's total.
+
         .NOTES
-        Deliberately basic for now; richer metrics are a later, post-MVP change.
+        Deliberately basic for now; richer metrics are a later, post-MVP change.  (See [StepSectionResult])
         #>
-        $this.SetResult(@{
-            success   = $failed -eq 0
-            total     = $succeeded + $failed
-            succeeded = $succeeded
-            failed    = $failed
-        })
+        $this.result.RecordSection($succeeded, $failed, $skipped)
+        $this.PublishResult()
     }
 
 }
