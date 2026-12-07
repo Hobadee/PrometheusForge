@@ -97,10 +97,10 @@ PrivateData = @{
         Tags = @('Onboarding','Workflow','Checklists')
 
         # A URL to the license for this module.
-        # LicenseUri = ''
+        LicenseUri = 'https://github.com/Hobadee/PrometheusForge/blob/master/LICENSE.md'
 
         # A URL to the main website for this project.
-        # ProjectUri = ''
+        ProjectUri = 'https://github.com/Hobadee/PrometheusForge'
 
         # A URL to an icon representing this module.
         # IconUri = ''

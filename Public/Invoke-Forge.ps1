@@ -25,18 +25,28 @@ function Invoke-Forge {
     .PARAMETER Variables
     A hashtable of variable names and values to set in the configuration. These variables overwrite any previously set values from the main YAML file or overlays.
 
+    .PARAMETER OutputLogs
+    Returns the run's log when the run finishes.  Without it, nothing is returned; the log can still be read
+    afterwards with Get-ForgeLogs.
+
     .OUTPUTS
-    System.Boolean
-    Returns $true when the workflow items complete successfully.
+    None by default.
+    Log, with -OutputLogs: the run's log, which can be enumerated as LogEntry objects and piped to Search-ForgeLogs.
 
     .EXAMPLE
-    Invoke-Forge -FilePath ./Samples/SampleOnboard.yaml
+    Invoke-Forge -FilePath ./Samples/Sample.Onboard.yaml
 
     .EXAMPLE
-    Invoke-Forge -FilePath ./Samples/SampleOnboard.yaml -Overlay ./Samples/OverlayA.yaml, ./Samples/OverlayB.yaml
+    Invoke-Forge -FilePath ./Samples/Sample.Onboard.yaml -Overlay ./Samples/Sample.Onboard.Overlay.yaml, ./clientA.yaml
 
     .EXAMPLE
-    Invoke-Forge -FilePath ./Samples/SampleOnboard.yaml -Variables @{ environment = 'production'; region = 'east' }
+    Invoke-Forge -FilePath ./Samples/Sample.Onboard.yaml -Variables @{ environment = 'production'; region = 'east' }
+
+    .EXAMPLE
+    $logs = Invoke-Forge -FilePath ./Samples/Sample.Onboard.yaml -OutputLogs
+    $logs | Search-ForgeLogs -MinimumLevel Warning
+
+    Runs a workflow and returns its log, then lists the warnings and errors.
 
     .NOTES
     This function supports standard PowerShell common parameters such as -Verbose and -Debug.

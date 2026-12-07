@@ -101,6 +101,9 @@ jobs:
           Copy-Item -Path (Join-Path $source '*') -Destination $stagingRoot -Recurse -Force
           Copy-Item -Path (Join-Path $PWD 'README.md') -Destination (Join-Path $stagingRoot 'README.md') -Force
           Copy-Item -Path (Join-Path $PWD 'LICENSE.md') -Destination (Join-Path $stagingRoot 'LICENSE.md') -Force
+          # Docs ship in the ZIP only; the PowerShell Gallery package is the bare module, and its
+          # documentation lives on GitHub.
+          Copy-Item -Path (Join-Path $PWD 'docs') -Destination (Join-Path $stagingRoot 'docs') -Recurse -Force
 
           Compress-Archive -Path (Join-Path $stagingRoot '*') -DestinationPath $archivePath -Force
 

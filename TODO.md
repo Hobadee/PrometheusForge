@@ -17,8 +17,8 @@ before processing begins)
 
 
 ## Step conditionals (`when:`) - GitHub #20
-IMPLEMENTED for steps and sections on branch `feature/20-Step-Conditionals`.  User-facing docs are in `README.md`
-("Conditional steps (`when:`)") and `Samples/Sample.Conditionals.yaml`.
+IMPLEMENTED for steps and sections on branch `feature/20-Step-Conditionals`.  User-facing docs are in `docs/CONDITIONALS.md`
+and `Samples/Sample.Conditionals.yaml`.
 
 ### How it works
 - `[StepCondition]` (`Classes/04-StepCondition.ps1`) holds the raw `when:` string; every `[StepBase]` (step or
@@ -68,7 +68,7 @@ Notes:
 The basic YAML-import flow is working, but the remaining design questions are about insertion semantics and long-term behavior rather than the parser itself.
 
 Polymorphic overlay replacement (Step->Step, Section->Section, Step->Section) is DONE.
-Section->Step needs a workaround, not a direct path - see `README.md` ("Insert vs. Overlay") for
+Section->Step needs a workaround, not a direct path - see `docs/OVERLAYS.md` for
 what's supported and why. Open decision: whether to relax the `type: step` guard so it can replace
 a section directly instead of needing that workaround (see `PROJECT_STATUS.md` Open Questions) - low priority.
 

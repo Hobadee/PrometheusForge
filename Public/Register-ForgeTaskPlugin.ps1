@@ -13,7 +13,7 @@ function Register-ForgeTaskPlugin {
     - implement a static PluginInfo() that returns a hashtable with a non-empty Name not already used by a
       different registered plugin.
 
-    See TASK_PLUGINS.md for how to write one.  Registering a class that is already registered does nothing.
+    See docs/TASK_PLUGINS.md for how to write one.  Registering a class that is already registered does nothing.
 
     Registrations last until the module is re-imported.  Re-importing the module registers only its built-in
     plugins again, so your own plugins need to be registered again after it.

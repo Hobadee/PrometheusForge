@@ -4,7 +4,7 @@ Task plugins do the work of a workflow step. A step selects one with `plugin:` a
 
 Some task plugins (`ImportConfig`, `OverlayConfig`) load configuration through a **source plugin**; those are documented
 separately in [SOURCE_PLUGINS.md](SOURCE_PLUGINS.md). To write your own plugin, see
-[Plugin Development](README.md#plugin-development) in the README.
+[PLUGIN_DEVELOPMENT.md](PLUGIN_DEVELOPMENT.md).
 
 ## Using a plugin in a step
 
@@ -22,7 +22,9 @@ Notes that apply to every task plugin:
 - Parameter names are case-insensitive in practice, but this document uses the spelling each plugin documents. Asana
   parameters use Asana's own snake_case names (for example `html_notes`).
 - Top-level string values in `parameters` are run through the template engine before the plugin sees them, so
-  `{{variableName}}` and `{{step.<slug>.object...}}` references work.
+  `{{variableName}}` and `{{step.<slug>.object...}}` references work. By default this happens when the file loads,
+  so a step that reads results or variables set earlier in the run needs `defer_binding: true`. See
+  [TEMPLATING.md](TEMPLATING.md#when-templating-happens).
 - A plugin's return value is available to later steps as `{{step.<slug>.object}}`, and any error as
   `{{step.<slug>.error}}`.
 - A parameter marked **required** causes the step to fail validation if it is missing.
@@ -145,7 +147,7 @@ At least one character class must be enabled.
 
 Loads a configuration document through a source plugin and **inserts** it as a new child at the current step's
 location. Because it runs at execution time like any other step, it can be conditional or templated. See
-[Insert vs. Overlay](README.md#insert-vs-overlay) in the README.
+[OVERLAYS.md](OVERLAYS.md).
 
 If the loaded document has a top-level `variables` block, those variables are set first. The document's `root` (or the
 whole document, when there is no `root`) is then inserted. A bare list of items is inserted item by item, so each one

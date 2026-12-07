@@ -21,7 +21,7 @@ variables:
   #skipSoftwareDeployment: false
 
   # Tag-based filtering: Include only sections/steps with these tags
-  # tagsInclude here overwrites (does not merge with) the base config's tagsInclude
+  # tagsInclude here merge with the base config's tagsInclude
   tagsInclude:
     - create-user
     - create-accounts
