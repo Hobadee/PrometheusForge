@@ -35,6 +35,10 @@ class AsanaCreateSection : AsanaTaskPluginBase {
         return @{
             name = "AsanaCreateSection"
             version = "1.0.0"
+            description = "Creates a section in an Asana project"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 

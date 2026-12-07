@@ -64,6 +64,10 @@ class AsanaCreateTask : AsanaTaskPluginBase {
         return @{
             name = "AsanaCreateTask"
             version = "1.0.0"
+            description = "Creates an Asana task"
+            author = "Eric Kincl"
+            license = "AGPL-3.0-or-later"
+            url = "https://github.com/Hobadee/PrometheusForge"
         }
     }
 
@@ -158,6 +162,10 @@ class AsanaCreateTask : AsanaTaskPluginBase {
             if ($projects.Count -eq 0 -or @($projects | Where-Object { [string]::IsNullOrWhiteSpace([string]$_) }).Count -gt 0) {
                 throw [System.ArgumentException]::new("Parameter 'projects' must contain non-empty project gids.", 'projects')
             }
+        }
+
+        if ($null -ne $params.projects -and $null -ne $params.parent) {
+            [Log]::Warning("Both 'projects' and 'parent' parameters are specified in '$($params.name)'. This may cause odd behavior.", "AsanaCreateTask::ValidateAsanaParameters()")
         }
     }
 

@@ -1,4 +1,4 @@
-﻿Using Module "../../../build/PrometheusForge/PrometheusForge.psd1"
+Using Module "../../../build/PrometheusForge/PrometheusForge.psd1"
 
 Describe 'TemplateEngine' {
     BeforeEach {
@@ -162,14 +162,19 @@ Describe 'TemplateEngine edge cases' {
         function Add-TestStep {
             # Registers a step and gives it a result, as if it had already run.
             param([string] $Slug, [object] $Result)
-            $step = [Step]::new(@{
+            $step = [StepItem]::new(@{
                 type       = 'step'
                 name       = $Slug
                 slug       = $Slug
                 plugin     = 'TextOutput'
                 parameters = @{ message = 'unused'; level = 'Trace' }
             })
-            $step.result = $Result
+            if ($null -ne $Result) {
+                $attempt = [StepAttempt]::new()
+                if ($Result.success) { $attempt.Succeed($Result.object) } else { $attempt.Fail($Result.error) }
+                $step.result.AddAttempt($attempt)
+                $step.result.RecordTask()
+            }
             [Steps]::GetInstance().Add($step)
         }
     }
@@ -292,6 +297,16 @@ Describe 'TemplateEngine edge cases' {
             [TemplateEngine]::ResolvePath('step.pending.success', [Variables]::GetInstance()) | Should -BeNullOrEmpty
         }
 
+        It 'resolves the status and skip reason of a skipped step, with an empty success' {
+            Add-TestStep 'skipped' $null
+            [Steps]::GetInstance().Get('skipped').Skip('because')
+            $configuration = [Variables]::GetInstance()
+
+            [TemplateEngine]::ResolvePath('step.skipped.status', $configuration) | Should -Be ([StepStatus]::Skipped)
+            [TemplateEngine]::ResolvePath('step.skipped.skipReason', $configuration) | Should -Be 'because'
+            [TemplateEngine]::ExpandString('[{{ step.skipped.success }}]', $configuration) | Should -Be '[]'
+        }
+
         It 'does not resolve step paths from Variables' {
             $configuration = [Variables]::GetInstance()
             $configuration.Set('step', @{ fetch = 'from variables' })
@@ -305,6 +320,16 @@ Describe 'TemplateEngine edge cases' {
             $rendered = [TemplateEngine]::ExpandString('value={{ step.fetch.object.value }}', [Variables]::GetInstance())
 
             $rendered | Should -Be 'value=42'
+        }
+
+        It 'resolves a section''s result for step.<sectionSlug>' {
+            $section = [StepSection]::new(@{ type = 'section'; slug = 'group' })
+            [Steps]::GetInstance().Add($section)
+            $section.Complete(2, 1)
+            $configuration = [Variables]::GetInstance()
+
+            [TemplateEngine]::ResolvePath('step.group.success', $configuration) | Should -BeFalse
+            [TemplateEngine]::ResolvePath('step.group.failed', $configuration) | Should -Be 1
         }
     }
 }

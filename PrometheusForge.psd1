@@ -60,7 +60,7 @@ RequiredModules = @(
 # TypesToProcess = @()
 
 # Format files (.ps1xml) to be loaded when importing this module
-FormatsToProcess = @('Formats/LogEntry.format.ps1xml')
+FormatsToProcess = @('Formats/LogEntry.format.ps1xml', 'Formats/PluginInfo.format.ps1xml')
 
 # Modules to import as nested modules of the module specified in RootModule/ModuleToProcess
 #NestedModules = @()
@@ -97,10 +97,10 @@ PrivateData = @{
         Tags = @('Onboarding','Workflow','Checklists')
 
         # A URL to the license for this module.
-        # LicenseUri = ''
+        LicenseUri = 'https://github.com/Hobadee/PrometheusForge/blob/master/LICENSE.md'
 
         # A URL to the main website for this project.
-        # ProjectUri = ''
+        ProjectUri = 'https://github.com/Hobadee/PrometheusForge'
 
         # A URL to an icon representing this module.
         # IconUri = ''

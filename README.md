@@ -26,6 +26,7 @@ to maintain.
 - Imported configuration sections and templated file paths
 - Extensible task plugin architecture
 - Plugin-requested step insertion and same-name step replacement
+- Conditional steps with `when:` expressions
 - Serial workflow execution with configurable task behavior
 
 ## Requirements
@@ -52,6 +53,40 @@ To view all options and examples for the public command:
 Get-Help Invoke-Forge -Full
 ```
 
+### A workflow file
+
+A workflow is a tree of **sections** (which group items) and **steps** (which run a plugin):
+
+```yaml
+name: Hello
+version: 1.0
+
+variables:
+  logTerminalLevel: Info
+  fullName: Ada Lovelace
+
+root:
+  - type: section
+    name: root
+    slug: root
+    items:
+      - type: step
+        name: Say hello
+        slug: say-hello
+        plugin: TextOutput
+        parameters:
+          message: Hello, {{ fullName }}
+```
+
+Steps run one at a time, in order. By default a failed step is recorded and the run carries on (`onError: fail`);
+set `onError: abort` on a step whose failure should stop the whole run. See
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md) for every key.
+
+More examples are in [Samples/](Samples/).
+
+> **Note:** the current samples aren't great, and some may even be broken. Take them with a grain of salt for now;
+> better ones are coming. The [docs](#documentation) describe how things actually work.
+
 ### Example
 This is what a real command might look like:
 - `onboard.yaml` would hold the bulk of an onboarding configuration and pull in several other sub-configurations
@@ -59,133 +94,35 @@ This is what a real command might look like:
   Command-line variables take precedence over any overlays, but can still be overwritten during the actual run
 - Multiple overlays can be passed, and will overwrite each other with the last taking the highest precedence
   - `.env.yaml` is a good place to store API keys - make sure you `.gitignore` it!
-  - `clientA.yaml` can be various variables related to a specific client, department, or other modification you may need to make
-    Future versions will allow overwriting steps or even entire sections with overlay versions instead.
+  - `clientA.yaml` can be various variables related to a specific client, department, or other modification you may need to make,
+    and can also replace whole steps or sections (see [docs/OVERLAYS.md](docs/OVERLAYS.md))
   - `newUserDetails` would contain user-specific details in this onboarding situation
 
 ```powershell
 Invoke-Forge -FilePath onboard.yaml -Variables @{ logTerminalLevel = 'debug'} -Overlay .env.yaml, clientA.yaml, newUserDetails.yaml
 ```
 
-## Configuration Model
+## Documentation
 
-Prometheus Forge applies configuration serially.  Later values take precedence over earlier values where supported. Individual steps can be replaced to account for implementation
-differences between clients or environments.
+Using Prometheus Forge:
 
-Current execution behavior:
+- [Configuration reference](docs/CONFIGURATION.md): the YAML file format, step and section keys, tags, and results
+- [Variables and templating](docs/TEMPLATING.md): where variables come from, `{{ }}` syntax, and when templating happens
+- [Conditional steps](docs/CONDITIONALS.md): `when:` expressions
+- [Inserts and overlays](docs/OVERLAYS.md): composing a workflow from several files
+- [Logging and results](docs/LOGGING.md): log levels, searching the log, and step results
+- [Built-in task plugins](docs/TASK_PLUGINS.md) and [built-in source plugins](docs/SOURCE_PLUGINS.md)
 
-- Workflows run serially in dependency order.
-- The default run mode is non-interactive and aborts on error.
-- Built-in plugins (core utilities, Asana, and the YAML source) and their parameters are documented in
-  Asana) and [SOURCE_PLUGINS.md](SOURCE_PLUGINS.md) (document loaders such as `yamlSource`).
+Extending and developing it:
 
-
-## Insert vs. Overlay
-
-Prometheus Forge has two distinct mechanisms for composing a workflow out of smaller pieces of
-YAML. The terminology below isn't fully locked down yet, so treat the names as descriptive rather
-than final.
-
-### Insert
-
-An **insert** loads a separate YAML document and adds it as a new child at the current location in
-the tree, alongside whatever is already there. Nothing existing is removed or replaced.
-
-Inserts are useful for splitting a large workflow into smaller, reusable files and collecting them
-back together into a single master configuration - for example, keeping "create user", "enroll
-device", and "install software" as their own files and composing them from a top-level
-`onboard.yaml`.
-
-Inserts are handled by the `ImportConfig` task plugin, which loads a document via a source plugin
-(e.g. `yamlSource`) and queues it for insertion with `Api.Configuration.Insert()`:
-
-```yaml
-- type: step
-  name: Enroll Device
-  slug: enroll-device
-  plugin: ImportConfig
-  parameters:
-    uri: "./sections/enroll-device.yaml"
-    sourcePluginName: yamlSource
-```
-
-### Overlay
-
-An **overlay** replaces a step or section already in the tree, targeted by slug, with a different
-step or section. Unlike an insert, this removes what's currently there instead of adding alongside
-it.
-
-This is useful when a specific client or department needs a substantially different version of a
-step or section than the base configuration provides - for example, a client with its own custom
-user-onboarding step - without having to duplicate and maintain the rest of the workflow.
-
-An overlay can be requested three ways:
-
-- **From the CLI**, via the `-Overlay` parameter on `Invoke-Forge` (see Quick Start above): an
-  overlay file's top-level `root` - the same shape as the main YAML's `root` - queues one overlay
-  per entry, targeting its own `slug`, alongside whatever `variables` and tag include/exclude
-  filters that same overlay file sets.
-- **From within a workflow**, via the `OverlayConfig` task plugin: it loads a document via a source
-  plugin (e.g. `yamlSource`), applies any top-level `variables` the same way `ImportConfig` does,
-  and queues each `root` entry as an overlay instead of inserting it as a child:
-
-  ```yaml
-  - type: step
-    name: Apply Client Overlay
-    slug: apply-client-overlay
-    plugin: OverlayConfig
-    parameters:
-      uri: "./overlays/clientA.yaml"
-      sourcePluginName: yamlSource
-  ```
-
-  This is the declarative counterpart to `Api.Configuration.RequestOverlay()` below - useful when
-  the set of overlays to apply should live in the workflow YAML itself (e.g. a conditional step
-  that only overlays certain slugs when a tag/variable matches) rather than requiring a `-Overlay`
-  CLI argument at invocation time.
-- **From a plugin's own code**, via `Api.Configuration.RequestOverlay(slug, config)`.
-
-Whichever way it's requested, the request is queued and applied the next time a tree node with
-that slug is processed (`StepTree.ApplyPendingOverlay()`), so the overlay can target any node in
-the tree - not only nodes under a particular location, and not only children of the requesting
-step; it can target anywhere in the whole tree. A `type: step` overlay swaps only the step's
-implementation; the node's position, tags, and children are left untouched. Any other `type` (e.g.
-`section`) replaces the whole subtree - position, tags, and children included.
-
-An overlay's `type` doesn't need to match what it's replacing:
-
-- Replacing a step with a `type: section` config (with its own `items`) works directly - the old
-  step's registration is cleared before the section is built, so a step-shaped and a section-shaped
-  target look the same to the underlying machinery.
-- Replacing a *section* with a bare `type: step` config does **not** work directly - it throws,
-  because a section never registers a `Step` for the leaf-only overlay path to find. Get the same
-  effect by wrapping the replacement in a `type: section` config whose `items` contains a single
-  `type: step` entry; that goes through the structural path instead, which doesn't care what the
-  original target was.
-
-This kind of overlay is the "Robust Overlays" work described in `TODO.md`.
-
-## Plugin Development
-
-For the plugins that ship with Prometheus Forge and their parameters, see [TASK_PLUGINS.md](TASK_PLUGINS.md) and
-[SOURCE_PLUGINS.md](SOURCE_PLUGINS.md).
-
-Task plugins implement the `taskPluginInterface` contract. Existing plugin examples are available in
-`Classes/Plugins/Task/`, and the interface is defined in `Classes/Plugins/00-taskPluginInterface.ps1`.
-
-Plugins can use the injected `ForgeApi` surface to access workflow variables and request supported configuration
-changes during execution.
+- [Writing plugins](docs/PLUGIN_DEVELOPMENT.md): task and source plugins, and the `ForgeApi`
+- [Architecture](docs/ARCHITECTURE.md): how the code is organized and how a run flows through it
+- [Contributing](CONTRIBUTING.md): building, testing, and project conventions
 
 ## Development and Testing
 
-`Build-Module` is provided by PoshCode's [ModuleBuilder](https://github.com/PoshCode/ModuleBuilder) module. Install it
-for your current user with:
-
-```powershell
-Install-Module -Name ModuleBuilder -Scope CurrentUser
-```
-
-After installing ModuleBuilder and Pester, build the module and run the test suite from the repository root:
+`Build-Module` is provided by PoshCode's [ModuleBuilder](https://github.com/PoshCode/ModuleBuilder) module. Build the
+module and run the test suite from the repository root:
 
 ```powershell
 Build-Module
@@ -193,21 +130,8 @@ Import-Module .\build\PrometheusForge\PrometheusForge.psd1 -Force
 Invoke-Pester
 ```
 
-The generated files in `build/` should not be edited directly.
-
-### *NIX
-A `makefile` is provided for *NIX users to ease build and test workflows from a non-PowerShell environment.  (`pwsh` must be in your `$path`)  Standard `make` targets exist:
-- `make`
-- `make test`
-- `make clean`
-
-There are also some special additional `make` targets:
-- `make shell`
-    will put you in a PowerShell instance with the module loaded
-- `make production`
-    Installs the production dependancies (YAML PS module)
-- `make dev`
-    Installs development dependancies (PoshCode Module Builder)
+Always rebuild before running the tests, and never edit the generated files in `build/`. A `makefile` is provided for
+*NIX users. See [CONTRIBUTING.md](CONTRIBUTING.md) for the full setup, test conventions, and `make` targets.
 
 ## AI-Assisted Development
 
@@ -219,5 +143,5 @@ isn't a 100% guarantee.
 ## Roadmap
 
 - Expand test coverage across the full workflow surface
-- Add advanced templating, including conditional expressions and recursive nested expansion
+- Add advanced templating, including recursive nested expansion
 - Improve step addon overlay insertion semantics and lazy loading

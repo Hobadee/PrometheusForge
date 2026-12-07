@@ -15,7 +15,7 @@ plugin from a **task plugin** that needs to load a document, such as `ImportConf
 ```
 
 For the task plugins themselves, see [TASK_PLUGINS.md](TASK_PLUGINS.md). To write your own source plugin, see
-[Plugin Development](README.md#plugin-development) in the README.
+[PLUGIN_DEVELOPMENT.md](PLUGIN_DEVELOPMENT.md).
 
 ## Summary
 

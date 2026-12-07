@@ -138,18 +138,18 @@ Describe 'ForgeConfigurationApi' {
             [PendingOverlays]::GetInstance().Count() | Should -Be 0
         }
 
-        It 'queues the raw config as-is, without constructing a Step/StepTree yet' {
+        It 'queues the raw config as-is, without constructing a Step/StepsTree yet' {
             $script:api.RequestOverlay('target', (New-OverlayStepConfig 'target'))
 
             $pendingOverlays = [PendingOverlays]::GetInstance()
             $pendingOverlays.HasOverlay('target') | Should -BeTrue
 
             $queued = $pendingOverlays.Drain('target')
-            $queued | Should -Not -BeOfType ([Step])
+            $queued | Should -Not -BeOfType ([StepItem])
             $queued.slug | Should -Be 'target'
 
             # No registry side effects yet either - construction is deferred to
-            # StepTree.ApplyPendingOverlay(), see its own tests for that behavior.
+            # StepsTree.ApplyPendingOverlay(), see its own tests for that behavior.
             [Steps]::GetInstance().Exists('target') | Should -BeFalse
         }
 

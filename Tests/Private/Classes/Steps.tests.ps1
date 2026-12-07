@@ -6,7 +6,7 @@ BeforeAll {
 
     function New-TestStep {
         param([string] $Slug = 'step-a')
-        return [Step]::new(@{
+        return [StepItem]::new(@{
             type       = 'step'
             name       = "Step $Slug"
             slug       = $Slug
@@ -62,6 +62,21 @@ Describe 'Steps' {
 
             $exceptionType = [System.ArgumentException]
             { $steps.Add((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType
+        }
+
+        It 'stores a section by slug' {
+            $section = [StepSection]::new(@{ type = 'section'; slug = 'section-a' })
+            [Steps]::GetInstance().Add($section)
+
+            [Steps]::GetInstance().Get('section-a') | Should -Be $section
+        }
+
+        It 'throws when a section reuses a step''s slug' {
+            $steps = [Steps]::GetInstance()
+            $steps.Add((New-TestStep 'shared'))
+
+            $exceptionType = [System.ArgumentException]
+            { $steps.Add([StepSection]::new(@{ type = 'section'; slug = 'shared' })) } | Should -Throw -ExceptionType $exceptionType
         }
     }
 
@@ -121,7 +136,21 @@ Describe 'Steps' {
             $steps = [Steps]::GetInstance()
             $original = New-TestStep 'step-a'
             $steps.Add($original)
-            $original.result = @{ success = $true }
+            $attempt = [StepAttempt]::new()
+            $attempt.Succeed($null)
+            $original.result.AddAttempt($attempt)
+            $original.result.RecordTask()
+
+            $exceptionType = [System.InvalidOperationException]
+            { $steps.Update((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType
+            $steps.Get('step-a') | Should -Be $original
+        }
+
+        It 'throws when the existing step was skipped (#28)' {
+            $steps = [Steps]::GetInstance()
+            $original = New-TestStep 'step-a'
+            $steps.Add($original)
+            $original.Skip('test')
 
             $exceptionType = [System.InvalidOperationException]
             { $steps.Update((New-TestStep 'step-a')) } | Should -Throw -ExceptionType $exceptionType

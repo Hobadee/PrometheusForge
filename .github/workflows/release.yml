@@ -20,7 +20,28 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      # nektos/act's default runner image has no pwsh; GitHub's ubuntu-latest does.
+      # act sets ACT=true, so this step is skipped on GitHub.
+      - name: Install PowerShell (act only)
+        if: ${{ env.ACT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v pwsh >/dev/null 2>&1; then
+            echo "pwsh already installed: $(pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')"
+            exit 0
+          fi
+          SUDO=''
+          if [ "$(id -u)" -ne 0 ]; then SUDO='sudo'; fi
+          . /etc/os-release
+          curl -fsSL "https://packages.microsoft.com/config/ubuntu/${VERSION_ID}/packages-microsoft-prod.deb" -o /tmp/packages-microsoft-prod.deb
+          $SUDO dpkg -i /tmp/packages-microsoft-prod.deb
+          rm /tmp/packages-microsoft-prod.deb
+          $SUDO apt-get update
+          $SUDO apt-get install -y powershell
+          pwsh -NoLogo -NoProfile -Command '$PSVersionTable'
 
       - name: Install required PowerShell modules
         shell: pwsh
@@ -80,6 +101,9 @@ jobs:
           Copy-Item -Path (Join-Path $source '*') -Destination $stagingRoot -Recurse -Force
           Copy-Item -Path (Join-Path $PWD 'README.md') -Destination (Join-Path $stagingRoot 'README.md') -Force
           Copy-Item -Path (Join-Path $PWD 'LICENSE.md') -Destination (Join-Path $stagingRoot 'LICENSE.md') -Force
+          # Docs ship in the ZIP only; the PowerShell Gallery package is the bare module, and its
+          # documentation lives on GitHub.
+          Copy-Item -Path (Join-Path $PWD 'docs') -Destination (Join-Path $stagingRoot 'docs') -Recurse -Force
 
           Compress-Archive -Path (Join-Path $stagingRoot '*') -DestinationPath $archivePath -Force
 

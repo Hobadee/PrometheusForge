@@ -659,6 +659,36 @@ variables:
             [Variables]::GetInstance().Get('onlyInWorkflow') | Should -Be 'kept'
         }
 
+        It 'rejects a duplicated section slug at load, before any step runs' {
+            $path = New-Workflow 'duplicate-section.yaml' @'
+name: Duplicate section
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  items:
+    - type: step
+      name: First step
+      slug: first-step
+      plugin: TextOutput
+      result: firstResult
+      parameters:
+        message: first
+        level: Trace
+    - type: section
+      name: Group
+      slug: group
+    - type: section
+      name: Group again
+      slug: group
+'@
+            $exceptionType = [System.ArgumentException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType
+            [Variables]::GetInstance().HasKey('firstResult') | Should -BeFalse
+        }
+
         It 'resets state left over from a previous run' {
             [Variables]::GetInstance().Set('leftover', 'from previous run')
 
@@ -698,7 +728,155 @@ root:
             Invoke-Forge -FilePath $path -Variables @{ tagsExclude = @('skipme') }
 
             [Variables]::GetInstance().HasKey('alwaysResult') | Should -BeTrue
-            [Variables]::GetInstance().HasKey('skippedResult') | Should -BeFalse
+            [Variables]::GetInstance().Get('skippedResult').Status | Should -Be ([StepStatus]::Skipped)
+        }
+    }
+
+    Context 'when conditions' {
+        BeforeAll {
+            function New-WhenWorkflow {
+                # Two steps: 'conditional' carries the given when: line (YAML, verbatim), 'after' always runs.
+                param([string] $Name, [string] $WhenLine, [string] $SectionWhenLine = '')
+                return New-Workflow $Name @"
+name: When
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  $SectionWhenLine
+  items:
+    - type: step
+      name: Conditional
+      slug: conditional
+      plugin: TextOutput
+      result: conditionalResult
+      $WhenLine
+      parameters:
+        message: conditional
+        level: Trace
+    - type: step
+      name: After
+      slug: after
+      plugin: TextOutput
+      result: afterResult
+      parameters:
+        message: after
+        level: Trace
+"@
+            }
+        }
+
+        It 'runs a step whose when is true and skips one whose when is false: dept=<Dept>' -ForEach @(
+            @{ Dept = 'Sales'; Runs = $true }
+            @{ Dept = 'HR'; Runs = $false }
+        ) {
+            $path = New-WhenWorkflow "when-$Dept.yaml" "when: '`"{{ dept }}`" -eq `"Sales`"'"
+
+            Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
+
+            ([Variables]::GetInstance().Get('conditionalResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
+        }
+
+        It 'skips a step whose when renders empty' {
+            $path = New-WhenWorkflow 'when-empty.yaml' "when: '{{ flag }}'"
+
+            Invoke-Forge -FilePath $path
+
+            [Variables]::GetInstance().Get('conditionalResult').Status | Should -Be ([StepStatus]::Skipped)
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeTrue
+        }
+
+        It 'stops the run with a fatal error when a when expression is invalid' {
+            $path = New-WhenWorkflow 'when-invalid.yaml' "when: '`"not a bool`"'"
+            $exceptionType = [System.InvalidOperationException]
+
+            { Invoke-Forge -FilePath $path } |
+                Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*Step 'Conditional'*exactly one*"
+
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+        }
+
+        It 'fails at load time, before any step runs, when when is not a string' {
+            # Unquoted YAML 'true' arrives as a [bool], not a string.
+            $path = New-WhenWorkflow 'when-bool.yaml' 'when: true'
+            $exceptionType = [System.ArgumentException]
+
+            { Invoke-Forge -FilePath $path } | Should -Throw -ExceptionType $exceptionType -ExpectedMessage "*must be a string*"
+
+            [Variables]::GetInstance().HasKey('conditionalResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('afterResult') | Should -BeFalse
+        }
+
+        It 'runs or skips a whole section from its when: dept=<Dept>' -ForEach @(
+            @{ Dept = 'Sales'; Runs = $true }
+            @{ Dept = 'HR'; Runs = $false }
+        ) {
+            $path = New-WhenWorkflow "when-section-$Dept.yaml" '' "when: '`"{{ dept }}`" -eq `"Sales`"'"
+
+            Invoke-Forge -FilePath $path -Variables @{ dept = $Dept }
+
+            ([Variables]::GetInstance().Get('conditionalResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
+            ([Variables]::GetInstance().Get('afterResult').Status -eq [StepStatus]::Succeeded) | Should -Be $Runs
+        }
+    }
+
+    Context 'onError: abort (GitHub #18)' {
+        BeforeAll {
+            # A step that always fails: ImportConfig pointed at a file that does not exist.
+            $missing = Join-Path $TestDrive 'does-not-exist.yaml'
+
+            $script:abortWorkflow = New-Workflow 'abort.yaml' @"
+name: Abort workflow
+version: 1.0
+root:
+  type: section
+  name: Root section
+  slug: root-section
+  items:
+    - type: section
+      name: Inner section
+      slug: inner-section
+      items:
+        - type: step
+          name: Failing step
+          slug: failing-step
+          plugin: ImportConfig
+          onError: abort
+          retry:
+            retries: 1
+            delay: 0
+          parameters:
+            URI: '$missing'
+            SourcePluginName: yamlSource
+        - type: step
+          name: After in same section
+          slug: after-in-section
+          plugin: TextOutput
+          result: afterInSectionResult
+          parameters:
+            message: should not run
+    - type: step
+      name: After at root
+      slug: after-at-root
+      plugin: TextOutput
+      result: afterAtRootResult
+      parameters:
+        message: should not run
+"@
+        }
+
+        It 'throws out of Invoke-Forge when a step fails with onError: abort' {
+            { Invoke-Forge -FilePath $script:abortWorkflow } |
+                Should -Throw -ExpectedMessage '*Failing step aborting after 1 attempts*'
+        }
+
+        It 'runs no further steps, in the same section or later ones, after an abort' {
+            { Invoke-Forge -FilePath $script:abortWorkflow } | Should -Throw
+
+            [Variables]::GetInstance().HasKey('afterInSectionResult') | Should -BeFalse
+            [Variables]::GetInstance().HasKey('afterAtRootResult') | Should -BeFalse
         }
     }
 }

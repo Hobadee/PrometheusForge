@@ -118,34 +118,43 @@ Describe 'TaskPluginInterface' {
             $plugin = [ConcreteTaskPlugin]::new()
             $exceptionType = [System.InvalidOperationException]
 
-            { $plugin.RunTask() } | Should -Throw -ExceptionType $exceptionType
+            { $plugin.RunTask([StepAttempt]::new()) } | Should -Throw -ExceptionType $exceptionType
+        }
+
+        It 'throws when no attempt is given' {
+            $plugin = [ConcreteTaskPlugin]::new(@{})
+            $exceptionType = [System.ArgumentNullException]
+
+            { $plugin.RunTask($null) } | Should -Throw -ExceptionType $exceptionType
         }
 
         It 'reports success with the Execute() result and timing metadata' {
             $plugin = [ConcreteTaskPlugin]::new(@{})
             $plugin.ExecuteResult = 'the result'
 
-            $result = $plugin.RunTask()
+            $attempt = [StepAttempt]::new()
+            $plugin.RunTask($attempt)
 
-            $result.success | Should -BeTrue
-            $result.object | Should -Be 'the result'
-            $result.error | Should -BeNullOrEmpty
-            $result.startTime | Should -BeOfType ([datetime])
-            $result.endTime | Should -BeOfType ([datetime])
-            $result.endTime | Should -BeGreaterOrEqual $result.startTime
-            $result.executionTime | Should -BeGreaterOrEqual 0
+            $attempt.success | Should -BeTrue
+            $attempt.object | Should -Be 'the result'
+            $attempt.error | Should -BeNullOrEmpty
+            $attempt.startTime | Should -BeOfType ([datetime])
+            $attempt.endTime | Should -BeOfType ([datetime])
+            $attempt.endTime | Should -BeGreaterOrEqual $attempt.startTime
+            $attempt.executionTime | Should -BeGreaterOrEqual 0
         }
 
         It 'captures an exception thrown by Execute() instead of propagating it' {
             $plugin = [ConcreteTaskPlugin]::new(@{})
             $plugin.ThrowOnExecute = $true
 
-            $result = $plugin.RunTask()
+            $attempt = [StepAttempt]::new()
+            $plugin.RunTask($attempt)
 
-            $result.success | Should -BeFalse
-            $result.object | Should -BeNullOrEmpty
-            $result.error.Exception.Message | Should -Be 'execute failed'
-            $result.executionTime | Should -BeGreaterOrEqual 0
+            $attempt.success | Should -BeFalse
+            $attempt.object | Should -BeNullOrEmpty
+            $attempt.error.Exception.Message | Should -Be 'execute failed'
+            $attempt.executionTime | Should -BeGreaterOrEqual 0
         }
     }
 }

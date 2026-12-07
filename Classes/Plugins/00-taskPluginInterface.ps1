@@ -20,7 +20,8 @@ class TaskPluginInterface {
     2. Parameters are set via SetParameters($params) — this triggers ValidateParameters()
     3. Validation happens early (fail-fast): errors are caught during setup, not during execution
     4. Execute() is called with no arguments; it uses stored parameters in $this.parameters
-    5. RunTask() orchestrates this: calls Execute(), handles errors, captures timing metadata
+    5. RunTask() orchestrates this: calls Execute(), handles errors, and records the outcome and timing
+       on the blank [StepAttempt] it is given
 
     .NOTES
     This is technically an abstract class rather than a true interface, but we use it to
@@ -159,62 +160,52 @@ class TaskPluginInterface {
     }
 
 
-    [object] RunTask() {
+    [void] RunTask([StepAttempt] $attempt) {
         <#
         .SYNOPSIS
-        Executes the task and returns execution metadata.
+        Executes the task once, recording the outcome on the given attempt.
 
         .DESCRIPTION
-        This method orchestrates task execution by calling Execute() and capturing
-        execution metadata (success status, errors, timing). This is a concrete method
-        that should be called instead of Execute() directly.
+        This method orchestrates task execution by calling Execute() and recording the
+        outcome (success, return value, error, timing) on the [StepAttempt] it is given.
+        This is a concrete method that should be called instead of Execute() directly.
 
-        .OUTPUTS
-        A hashtable containing:
-        - Success: Boolean indicating if execution succeeded
-        - object: The return value from Execute() (if successful)
-        - error: The exception that was thrown (if failed)
-        - startTime: DateTime when execution started
-        - endTime: DateTime when execution ended
-        - executionTime: Execution duration in seconds
+        Afterwards the attempt holds:
+        - Success:       $true if Execute() completed, $false if it threw
+        - Object:        The return value from Execute() (if successful)
+        - Error:         The exception that was thrown (if failed)
+        - StartTime:     DateTime when execution started
+        - EndTime:       DateTime when execution ended
+        - ExecutionTime: Execution duration in seconds
+
+        .PARAMETER attempt
+        A blank [StepAttempt] to fill in.  The caller ([StepItem]) adds it to the step's
+        [StepItemResult] afterwards and decides the step's final status; RunTask only describes
+        this one attempt.
 
         .NOTES
         Internal framework code should call this method, not Execute() directly.
-        Parameters must be set via SetParameters() before calling this method.
+        Parameters must be set via SetParameters() before calling this method; otherwise it
+        throws without touching the attempt.
         #>
 
-        # Variable Setup
-        $error = $null
-
         # Pre-flight Checks
+        if ($null -eq $attempt) {
+            throw [System.ArgumentNullException]::new('attempt', 'RunTask() needs a [StepAttempt] to record the outcome on')
+        }
         if ($null -eq $this.parameters) {
             throw [System.InvalidOperationException]::new("Parameters must be set via SetParameters() before calling Execute()")
         }
-        
+
         # Execute
-        $startTime = [datetime]::Now
+        $attempt.Start()
         try {
             $rtn = $this.Execute()
-            $success = $true
+            $attempt.Succeed($rtn)
         }
         catch {
-            $error = $_
-            $success = $false
-            $rtn = $null
+            $attempt.Fail($_)
         }
-        $endTime = [datetime]::Now
-
-        # Build result and return
-        $result = @{
-            success = $success
-            object = $rtn
-            error = $error
-            startTime = $startTime
-            endTime = $endTime
-            executionTime = ($endTime - $startTime).TotalSeconds
-        }
-
-        return $result
     }
 
 
@@ -235,9 +226,31 @@ class TaskPluginInterface {
         The following are recommended keys:
         - Description: A brief description of the plugin (string)
         - Author: The author of the plugin (string)
-        - License: The license under which the plugin is distributed (string)
+        - License: The license under which the plugin is distributed, ideally as an SPDX identifier such as 'MIT' (string)
+        - URL: Where to find the plugin, such as its repository or documentation page (string)
+
+        Get-ForgeTaskPlugins displays Name, Version, Author, License and Description, and also returns URL.
         #>
         throw [System.NotImplementedException]::new("PluginInfo method must be implemented by derived plugin")
+    }
+
+
+    static [void] Reset() {
+        <#
+        .SYNOPSIS
+        Optional hook to clear any static/shared state the plugin owns.
+
+        .DESCRIPTION
+        Called by Reset-ForgeState -Plugins for every registered task plugin. The default
+        implementation does nothing. Plugins that keep shared resources (singletons, caches,
+        credentials, etc.) can define their own static Reset() to clear them.
+
+        A hook defined on a shared base class (e.g. AsanaTaskPluginBase) is invoked only once,
+        no matter how many registered plugins inherit it.
+
+        .NOTES
+        Optional. Must be safe to call repeatedly and when no state has been created yet.
+        #>
     }
 
 }

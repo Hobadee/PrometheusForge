@@ -2,7 +2,7 @@ class Steps {
 
     static [Steps] $Instance = $null # Singleton instance
 
-    [System.Collections.Generic.Dictionary[string, [Step]]] $Steps  # List of steps
+    [System.Collections.Generic.Dictionary[string, [StepBase]]] $Steps  # Registered steps and sections, keyed by slug
 
 
     hidden Steps() {
@@ -10,7 +10,7 @@ class Steps {
         .SYNOPSIS
         Initializes the Steps collection
         #>
-        $this.Steps = [System.Collections.Generic.Dictionary[string, [Step]]]::new()
+        $this.Steps = [System.Collections.Generic.Dictionary[string, [StepBase]]]::new()
     }
 
 
@@ -29,7 +29,7 @@ class Steps {
     }
 
 
-    [void] Add([Step]$step) {
+    [void] Add([StepBase]$step) {
         <#
         .SYNOPSIS
         Adds a new step to the collection
@@ -81,7 +81,7 @@ class Steps {
     }
 
 
-    [void] Update([Step]$step) {
+    [void] Update([StepBase]$step) {
         <#
         .SYNOPSIS
         Updates an existing step by slug
@@ -104,7 +104,7 @@ class Steps {
     }
 
 
-    [void] AddOrUpdate([Step]$step) {
+    [void] AddOrUpdate([StepBase]$step) {
         <#
         .SYNOPSIS
         Adds a new step or updates an existing step by slug
@@ -120,7 +120,7 @@ class Steps {
     }
 
 
-    [Step] Get([string]$slug) {
+    [StepBase] Get([string]$slug) {
         <#
         .SYNOPSIS
         Gets a step by slug
@@ -129,7 +129,7 @@ class Steps {
         The slug of the step to retrieve
 
         .OUTPUTS
-        [Step] The Step object associated with the slug, or $null if it doesn't exist
+        [StepBase] The registered StepItem or StepSection for the slug, or $null if it doesn't exist
         #>
         if ($this.Exists($slug)) {
             return $this.Steps[$slug]

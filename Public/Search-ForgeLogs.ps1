@@ -50,22 +50,22 @@ function Search-ForgeLogs {
 
     .EXAMPLE
     $logs = Invoke-Forge -FilePath ./Samples/Sample.Onboard.yaml -OutputLogs
-    $logs | Search-ForgeLog -MinimumLevel Warning
+    $logs | Search-ForgeLogs -MinimumLevel Warning
 
     Runs a workflow, then lists its warnings and errors.
 
     .EXAMPLE
-    $logs | Search-ForgeLog -Source create-user -Message 'timeout'
+    $logs | Search-ForgeLogs -Source create-user -Message 'timeout'
 
     Lists entries logged by the step with the slug 'create-user' whose message mentions a timeout.
 
     .EXAMPLE
-    $logs | Search-ForgeLog -Level Error | Search-ForgeLog -Since (Get-Date).AddMinutes(-5)
+    $logs | Search-ForgeLogs -Level Error | Search-ForgeLogs -Since (Get-Date).AddMinutes(-5)
 
     Filters can be chained by piping the results into another search.
 
     .EXAMPLE
-    $logs | Search-ForgeLog -SinceSequence 40 -UntilSequence 60
+    $logs | Search-ForgeLogs -SinceSequence 40 -UntilSequence 60
 
     Lists the entries logged 40th through 60th in the run.
 

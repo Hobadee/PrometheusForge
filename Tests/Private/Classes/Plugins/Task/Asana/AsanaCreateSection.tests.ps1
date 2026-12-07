@@ -240,7 +240,8 @@ Describe 'AsanaCreateSection Plugin - Execution' {
                 projectGid = '123456789'
             })
 
-            $runResult = $plugin.RunTask()
+            $runResult = [StepAttempt]::new()
+            $plugin.RunTask($runResult)
             $runResult.success | Should -Be $true
             $runResult.object.data.gid | Should -Be '66666'
             $runResult.error | Should -BeNullOrEmpty
